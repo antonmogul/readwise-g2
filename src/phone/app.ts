@@ -13,6 +13,8 @@ import { readToken, saveToken, hydrate, tokenReady } from '../readwise/token';
 import { readClaude, saveClaude, hydrateClaude } from '../brain/settings';
 import { DEFAULT_MODEL, type ClaudeSettings, type ClaudeModel } from '../brain/claude';
 import { boardEnabled } from '../brain/summarise';
+import { widgetConnection, type WidgetHost } from './integrations';
+import { PUBLIC_BUILD } from '../build';
 import { select, nextAfter } from '../readwise/views';
 import {
   loadLibraryState, loadArticleText, summariseArticle, archiveArticle, syncedAt, type AppDeps,
@@ -41,6 +43,8 @@ export type PhoneHandle = {
    * webview storage and is upgraded here rather than at construction.
    */
   useStorage(next: AppStorage): void;
+  /** Private widget configuration lives in the Even app's host storage. */
+  useWidgetHost(host: WidgetHost): void;
 };
 
 export function mountPhone(root: HTMLElement): PhoneHandle {
@@ -59,6 +63,7 @@ export function mountPhone(root: HTMLElement): PhoneHandle {
     tokenChecked: false,
     claude: { saved: readClaude() !== null, model: readClaude()?.model ?? DEFAULT_MODEL },
     boardEnabled: boardEnabled(),
+    widget: null,
   };
 
   let fetchedAt = 0;
@@ -72,6 +77,13 @@ export function mountPhone(root: HTMLElement): PhoneHandle {
   });
 
   const paint = () => render(root, state, actions);
+  // Vite does not fold boardEnabled() calls; the constant also removes private code/key bytes.
+  const widget = !PUBLIC_BUILD && boardEnabled()
+    ? widgetConnection((import.meta.env?.VITE_WIDGET_KEY as string | undefined)?.trim() ?? '', (status) => {
+      state.widget = status;
+      paint();
+    }) : null;
+  state.widget = widget?.status ?? null;
 
   /**
    * Draw the view slice.
@@ -126,6 +138,7 @@ export function mountPhone(root: HTMLElement): PhoneHandle {
   }
 
   const actions: PhoneActions = {
+    connectWidget() { void widget?.connect(); },
     go(r: PhoneRoute) {
       state.route = r;
       if (r.name === 'article') {
@@ -253,6 +266,7 @@ export function mountPhone(root: HTMLElement): PhoneHandle {
   // would spend it on data nobody is looking at.
   return {
     unmount: () => { root.innerHTML = ''; },
+    useWidgetHost: (host) => { void widget?.useHost(host); },
     useStorage: (next) => {
       storage = next;
       // The glasses shell hydrated the Claude settings from the host store

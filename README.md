@@ -54,6 +54,49 @@ microphone. `npm run pack:private` builds a personal variant that also talks
 to a **Brain board**, a backend of your own on your tailnet, for voice Ask and
 library search. Its address lives in an untracked `.env.private`; see CLAUDE.md.
 
+### Private 0.7.0: Dashboard widget and Even AI
+
+The personal build adds a Dashboard Card (next/continued read and queue counts)
+and Expanded view (three reading picks and a highlight). It requires Even
+Realities App **2.5.0+**; the public app remains **0.1.1**, without a widget,
+notifications, or additional network hosts. The SDK remains pinned to 0.0.16.
+
+Copy `.env.private.example` and `app.private.example.json` to their untracked
+counterparts. Set `VITE_BOARD_BASE` to your HTTPS board and `VITE_WIDGET_KEY` to
+its widget-only key. Never use the Even AI bearer token as a Vite variable:
+Vite values become part of the bundle. A build without `VITE_WIDGET_KEY` still
+packs; Settings cannot create a new widget connection until a key is configured.
+
+In phone Settings, **Dashboard widget → Connect widget** saves `widgetKey` in
+the Even app's host storage. “Connected” confirms storage, not a successful
+backend fetch. Then add it from the Even app Dashboard. **Use with Even AI**
+shows the custom-agent URL, model `readwise`, and the token's location; it never
+reads or bundles that bearer token.
+
+To preview on the phone:
+
+1. Run `npm run dev -- --mode private` on an address reachable from the phone.
+2. Run `npx evenhub qr --url http://<lan-ip>:5173/`.
+3. Open **Even Hub → profile → Developer hub → Widget preview**, then scan.
+   Keep the project URL, port and trailing slash unchanged between previews.
+4. Open its Settings, connect the widget, then return. Check Card and Expanded,
+   setup defaults, live content, Reload and **Add to Dashboard** on glasses.
+
+`widget/manifest.json` is a host-free template. `vite.config.ts` generates both
+`dist/widget/` files only in private mode and serves the generated JSON during
+private preview. The native app polls `/api/readwise/widget` every 300 seconds;
+the plug-in adds no polling or Readwise requests. Formatting and truncation
+belong to the board. A failed refresh retains the last successful content.
+
+`npm run pack:private` and `npm run pack` validate with CLI **0.3.1**. The public
+guard scans the complete build, rejects any root `widget/`, and checks private
+configuration and network permissions. CI packs private first, then public,
+to catch leftover widget files. The simulator covers the plug-in only; phone
+Widget preview and installed-build/glasses checks remain separate.
+
+See the [official widget docs](https://hub.evenrealities.com/docs/build/widgets)
+for the manifest contract and preview flow. Packing does not upload or promote.
+
 ## The four ways in (glasses)
 
 | View | What it shows | Why |
@@ -167,7 +210,7 @@ With Readwise installed and Even Realities App 2.4.0+, try asking Even AI to ope
 Readwise. Its microphone starts only when you choose Ask your library. Settings
 includes guidance on voice opening, local progress and the optional Brain service.
 
-`npm run beta:prepare` validates and packages locally with CLI 0.2.0. See
+`npm run beta:prepare` validates and packages locally with CLI 0.3.1. See
 [release notes and beta workflow](docs/even-hub-0.5.2.md) for compatibility,
 newsletter decisions, distribution commands and remaining hardware checks.
 

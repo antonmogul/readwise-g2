@@ -6,8 +6,11 @@
 // The personal build reads its Brain board URL from `.env.private` (untracked,
 // `vite build --mode private`) and its manifest from `app.private.json`
 // (untracked; start from app.private.example.json). Neither is in the repo.
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
+import { assertPackSafe } from './pack-guard.mjs';
 
 const isPrivate = process.argv.includes('--private');
 const root = new URL('..', import.meta.url);
@@ -29,31 +32,13 @@ if (manifest.min_sdk_version !== sdk.version || pkg.dependencies['@evenrealities
 /** The personal board's host, from the untracked .env.private, so the check names no host itself. */
 function privateBoardHost() {
   if (!existsSync(at('.env.private'))) return null;
-  const line = readFileSync(at('.env.private'), 'utf8').split('\n').find((l) => l.startsWith('VITE_BOARD_BASE='));
-  const url = line?.slice('VITE_BOARD_BASE='.length).trim();
+  const url = parseEnv(readFileSync(at('.env.private'), 'utf8')).VITE_BOARD_BASE;
   try { return url ? new URL(url).hostname : null; } catch { return null; }
 }
 
-// Nothing dev-only may ship in any build. The public build also must carry no
-// board at all: no Tailscale host, no board port, and not this machine's own
-// board host — which is what proves it was built without VITE_BOARD_BASE.
-const forbidden = ['dev-token', '127.0.0.1:4999', 'localhost:4999'];
-if (!isPrivate) {
-  forbidden.push('.ts.net', ':4317');
-  const host = privateBoardHost();
-  if (host) forbidden.push(host);
-}
-const assets = at('dist/assets/');
-for (const file of readdirSync(assets)) {
-  const text = readFileSync(new URL(file, assets), 'utf8');
-  const hit = forbidden.find((s) => text.includes(s));
-  if (hit) throw new Error(`dist/assets/${file} contains "${hit}" — refusing to pack ${out}`);
-}
-if (!isPrivate && manifest.permissions.some((p) => p.name === 'g2-microphone')) {
-  throw new Error('The public app has no voice Ask; it must not ask for the microphone');
-}
+assertPackSafe({ dist: fileURLToPath(at('dist')), manifest, isPrivate, privateHost: privateBoardHost() });
 
-// CLI 0.2 otherwise derives compatibility from npm latest, which may be a
+// The CLI otherwise derives compatibility from npm latest, which may be a
 // different SDK from the one this bundle actually uses.
 execFileSync(new URL('node_modules/.bin/evenhub', root).pathname, [
   'pack', manifestFile, 'dist', '--sdk-ver', sdk.version, '-o', out,

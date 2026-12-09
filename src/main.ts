@@ -224,6 +224,7 @@ storage = withHost(host);
 // The phone mounted before the bridge existed, on webview storage. Hand it the
 // durable one so both surfaces read the same cache.
 phone?.useStorage(storage);
+if (boardEnabled()) phone?.useWidgetHost(host);
 
 // ------------------------------------------------------------------ render
 

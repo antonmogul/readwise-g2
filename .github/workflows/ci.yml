@@ -1,0 +1,33 @@
+name: Test and pack
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Pack private fixture with CLI widget validation (no secrets)
+        run: |
+          cp app.private.example.json app.private.json
+          cp .env.private.example .env.private
+          npm run pack:private
+      - name: Pack public after private (prove widget removal and tree shaking)
+        env:
+          VITE_WIDGET_KEY: PUBLIC_BUILD_MUST_DROP_THIS_KEY
+        run: |
+          npm run pack
+          test ! -e dist/widget
+          if grep -R -q PUBLIC_BUILD_MUST_DROP_THIS_KEY dist; then
+            echo 'Private widget key leaked into public output'
+            exit 1
+          fi
