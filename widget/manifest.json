@@ -1,0 +1,51 @@
+{
+  "layout": "layout.json",
+  "config": {
+    "key": { "type": "string", "source": { "localStorage": "widgetKey" }, "required": true }
+  },
+  "interval": { "seconds": 300 },
+  "data": {
+    "interval": 300,
+    "endpoint": "<VITE_BOARD_BASE>/api/readwise/widget",
+    "request": {
+      "method": "GET",
+      "url": "<VITE_BOARD_BASE>/api/readwise/widget",
+      "query": { "key": { "from": "config.key" } }
+    },
+    "responseMap": {
+      "c_header": "$.card.header",
+      "c_label": "$.card.label",
+      "c_title": "$.card.title",
+      "c_byline": "$.card.byline",
+      "c_counts": "$.card.counts",
+      "e_header": "$.expanded.header",
+      "e_counts": "$.expanded.counts",
+      "e_row1": "$.expanded.row1",
+      "e_row2": "$.expanded.row2",
+      "e_row3": "$.expanded.row3",
+      "e_quote": "$.expanded.quote",
+      "e_source": "$.expanded.source"
+    }
+  },
+  "defaultData": {
+    "config": { "key": "preview-only" },
+    "response": {
+      "card": { "header": "READWISE", "label": "", "title": "Open Readwise to set up", "byline": "", "counts": "" },
+      "expanded": { "header": "READWISE", "counts": "", "row1": "Open Readwise to set up", "row2": "", "row3": "", "quote": "", "source": "" }
+    }
+  },
+  "bindings": {
+    "c_header": { "from": "data.c_header" },
+    "c_label": { "from": "data.c_label" },
+    "c_title": { "from": "data.c_title" },
+    "c_byline": { "from": "data.c_byline" },
+    "c_counts": { "from": "data.c_counts" },
+    "e_header": { "from": "data.e_header" },
+    "e_counts": { "from": "data.e_counts" },
+    "e_row1": { "from": "data.e_row1" },
+    "e_row2": { "from": "data.e_row2" },
+    "e_row3": { "from": "data.e_row3" },
+    "e_quote": { "from": "data.e_quote" },
+    "e_source": { "from": "data.e_source" }
+  }
+}

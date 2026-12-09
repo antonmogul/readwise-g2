@@ -20,7 +20,8 @@
 import { TC, BC, SC, SPACE, RADIUS, FONT } from './tokens';
 import type { Doc } from '../readwise/client';
 import { CLAUDE_MODELS, type ClaudeModel } from '../brain/claude';
-import { APP_NAME } from '../build';
+import { APP_NAME, BOARD_BASE, PUBLIC_BUILD, boardEnabled } from '../build';
+import { evenAiUrl, widgetVM, type WidgetStatus } from './integrations';
 import { VIEW_LABELS, type ViewKey } from '../readwise/views';
 import * as V from './views';
 
@@ -57,6 +58,7 @@ export type PhoneState = {
   claude: { saved: boolean; model: ClaudeModel };
   /** This build reaches the Brain board (off in a public build). */
   boardEnabled: boolean;
+  widget: WidgetStatus | null;
 };
 
 /** Who would write a summary now, or null when nothing can. */
@@ -88,6 +90,7 @@ export type PhoneActions = {
   saveToken: (token: string) => void;
   /** Save the reader's Claude key and model; a null key removes it. */
   saveClaude: (apiKey: string | null, model: ClaudeModel) => void;
+  connectWidget: () => void;
 };
 
 const HEADER_H = 60;
@@ -419,6 +422,54 @@ function claudeSettings(state: PhoneState, actions: PhoneActions): HTMLElement {
   return box;
 }
 
+function privateSettings(status: WidgetStatus, actions: PhoneActions): HTMLElement {
+  const group = el('div', '');
+  const card = (title: string) => {
+    const box = el('section',
+      `margin-top:${SPACE.lg}px;padding:${SPACE.card}px;background:${BC.first};` +
+      `border-radius:${RADIUS}px;color:${TC.first};overflow-wrap:anywhere;`);
+    box.setAttribute('aria-label', title);
+    box.appendChild(el('h2',
+      `font:400 17px ${FONT};letter-spacing:-0.17px;margin:0 0 ${SPACE.sm}px;`, title));
+    group.appendChild(box);
+    return box;
+  };
+  const copy = `font:300 15px/1.5 ${FONT};letter-spacing:-0.15px;margin:0 0 ${SPACE.sm}px;`;
+  const widget = card('Dashboard widget');
+  const vm = widgetVM(status);
+  const connection = el('p', copy, esc(vm.status));
+  connection.setAttribute('role', 'status');
+  widget.appendChild(connection);
+  const connect = el('button',
+    `min-height:44px;border:0;border-radius:${RADIUS}px;padding:${SPACE.sm}px ${SPACE.card}px;` +
+    `background:${vm.disabled ? BC.second : BC.highlight};color:${vm.disabled ? TC.second : TC.highlight};` +
+    `font:400 15px ${FONT};cursor:${vm.disabled ? 'default' : 'pointer'};`, vm.button) as HTMLButtonElement;
+  connect.disabled = vm.disabled;
+  connect.onclick = actions.connectWidget;
+  widget.appendChild(connect);
+  widget.appendChild(el('p', `${copy}margin:${SPACE.sm}px 0 0;`, 'Add it from the Even app Dashboard.'));
+
+  const agent = card('Use with Even AI');
+  agent.appendChild(el('p', copy,
+    'In Even AI → Settings → Agent configuration, add a Custom agent. Requires Even Realities App 2.5.0 or later and Tailscale on your phone.'));
+  const urlLabel = el('label', `display:block;${copy}`, 'URL to paste');
+  urlLabel.setAttribute('for', 'even-ai-url');
+  agent.appendChild(urlLabel);
+  // A read-only textarea remains selectable on iOS, including long tailnet URLs.
+  const url = document.createElement('textarea');
+  url.id = 'even-ai-url';
+  url.readOnly = true;
+  url.rows = 3;
+  url.value = evenAiUrl(BOARD_BASE);
+  url.setAttribute('style', `width:100%;box-sizing:border-box;resize:none;border:0;border-radius:${RADIUS}px;` +
+    `padding:${SPACE.sm}px;background:${BC.second};color:${TC.first};font:400 15px/1.5 ${FONT};margin-bottom:${SPACE.sm}px;`);
+  agent.appendChild(url);
+  agent.appendChild(el('p', copy, 'Model: readwise'));
+  agent.appendChild(el('p', `${copy}margin-bottom:0;`,
+    "Token: ask Anton's Brain (<code>~/.config/brain/readwise-agent.env</code>)."));
+  return group;
+}
+
 function settings(state: PhoneState, actions: PhoneActions): HTMLElement {
   const page = el('div', '');
   // No Back on first run: there is no library to go back to until a token is saved.
@@ -453,6 +504,10 @@ function settings(state: PhoneState, actions: PhoneActions): HTMLElement {
   body.appendChild(save);
 
   body.appendChild(claudeSettings(state, actions));
+  // Static gate is essential: public builds must not even carry these cards or their URL.
+  if (!PUBLIC_BUILD && boardEnabled() && state.boardEnabled && state.widget) {
+    body.appendChild(privateSettings(state.widget, actions));
+  }
 
   const guide = el('section',
     `margin-top:${SPACE.lg}px;padding:${SPACE.card}px;background:${BC.first};` +

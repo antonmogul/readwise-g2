@@ -15,12 +15,14 @@ const state = (over: Partial<PhoneState> = {}): PhoneState => ({
   article: null, articleLoading: false,
   tokenPresent: false, tokenChecked: true,
   claude: { saved: false, model: 'claude-opus-5-5' }, boardEnabled: false,
+  widget: null,
   ...over,
 });
 
 const actions = (): PhoneActions => ({
   go: vi.fn(), setFilter: vi.fn(), refresh: vi.fn(), archive: vi.fn(),
   summarise: vi.fn(), saveToken: vi.fn(), saveClaude: vi.fn(),
+  connectWidget: vi.fn(),
 });
 
 const draw = (s: PhoneState) => {
@@ -49,5 +51,35 @@ describe('phone first run', () => {
     expect(lib.textContent).not.toContain('Readwise access token');
     const settings = draw(state({ tokenPresent: true, route: { name: 'settings' } }));
     expect([...settings.querySelectorAll('button')].map((b) => b.textContent)).toContain('Back');
+  });
+});
+
+describe('private phone integrations', () => {
+  it('keeps both cards out of public Settings even when widget state is supplied', () => {
+    const root = draw(state({ widget: 'ready' }));
+    expect(root.textContent).not.toContain('Dashboard widget');
+    expect(root.textContent).not.toContain('Use with Even AI');
+    expect(root.querySelector('#even-ai-url')).toBeNull();
+  });
+
+  it('shows the exact agent setup details and dispatches Connect', () => {
+    const root = document.createElement('div');
+    const a = actions();
+    render(root, state({ boardEnabled: true, widget: 'ready' }), a);
+    const widget = root.querySelector('[aria-label="Dashboard widget"]')!;
+    expect(widget.textContent).toContain('Not connected');
+    expect(widget.textContent).toContain('Add it from the Even app Dashboard.');
+    (widget.querySelector('button') as HTMLButtonElement).click();
+    expect(a.connectWidget).toHaveBeenCalledOnce();
+    expect((root.querySelector('#even-ai-url') as HTMLTextAreaElement).value).toBe('http://board.test/v1/chat/completions');
+    expect(root.textContent).toContain('Model: readwise');
+    expect(root.textContent).toContain("Token: ask Anton's Brain (~/.config/brain/readwise-agent.env)");
+  });
+
+  it.each(['waiting', 'checking', 'unconfigured', 'saving', 'connected'] as const)('disables Connect while %s', (widget) => {
+    const root = draw(state({ boardEnabled: true, widget }));
+    const button = root.querySelector('[aria-label="Dashboard widget"] button') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    if (widget === 'connected') expect(root.textContent).toContain('Connected');
   });
 });

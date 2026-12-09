@@ -2,12 +2,12 @@
   "package_id": "com.example.readwisebrain",
   "edition": "202601",
   "name": "Readwise",
-  "version": "0.6.0",
-  "min_app_version": "2.2.10",
+  "version": "0.7.0",
+  "min_app_version": "2.5.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "tagline": "Read and rediscover your Readwise library",
-  "description": "Read saved articles, newsletters and RSS from Readwise Reader on Even Realities G2. Browse recent saves, find a short read, continue an article or rediscover something from your reading list. Preview an article, ask for an AI summary when you want one, open the full text and archive when finished. Requires a Readwise Reader account and access token. AI summaries and Feed sorting use your own Claude API key from Anthropic, added in Settings and billed to your Anthropic account; reading works without it. Reading positions are saved on this device, not synced to Readwise. With the app installed, Even AI can open it on Even Realities App 2.4.0 or later.",
+  "description": "Read saved articles, newsletters and RSS from Readwise Reader on Even Realities G2. Browse recent saves, find a short read, continue an article or rediscover something from your reading list. Preview an article, ask for an AI summary when you want one, open the full text and archive when finished. Requires a Readwise Reader account and access token. AI summaries and Feed sorting use your own Claude API key from Anthropic, added in Settings and billed to your Anthropic account; reading works without it. Reading positions are saved on this device, not synced to Readwise. With the app installed, Even AI can open it on Even Realities App 2.4.0 or later. The Dashboard widget shows your next read and a resurfaced highlight.",
   "author": "You",
   "permissions": [
     {
