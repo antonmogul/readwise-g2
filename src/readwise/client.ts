@@ -68,7 +68,10 @@ export type Doc = {
   site_name: string | null;
   /** How the document entered Reader, e.g. "Reader RSS" or web highlighter. */
   source?: string | null;
+  /** The document IN READER (read.readwise.io) — not the original page. */
   url: string;
+  /** The original page. Absent on libraries cached before 2026-12-27. */
+  source_url?: string | null;
   category: string;
   location: Location;
   /** 0..1. Written by Reader's own apps; READ-ONLY through this API (see 3). */
@@ -101,6 +104,9 @@ export class ReadwiseError extends Error {
   }
 }
 
+/** The article exists and has nothing to read (a video, a paywall stub). Asking again will not help. */
+export const NO_TEXT = 'No readable text for this article.';
+
 /**
  * Human-facing sentence for a failure. The HUD has no room for a stack trace
  * and no console — whatever this returns IS the entire error experience.
@@ -117,6 +123,26 @@ export function explain(e: unknown): string {
     }
   }
   return 'Something went wrong reaching Readwise.';
+}
+
+/**
+ * The error a library carries when there is no token to fetch it with. A
+ * sentinel rather than prose: the shell shows a first-run screen for it, not
+ * the offline one. Sending an empty token got a 401 and greeted a new user
+ * with "Offline · Readwise token rejected" (found 2026-10-29).
+ */
+export const NO_TOKEN = 'no-token';
+
+/**
+ * Why the library on the glasses is stale, short enough for the header. "Offline"
+ * was said for every cause, so a rejected token — which no amount of signal
+ * fixes — looked like a bad connection.
+ */
+export function staleReason(error: string | null): string {
+  if (error === NO_TOKEN) return 'no token';
+  if (error === explain(new ReadwiseError('', 'auth'))) return 'token rejected';
+  if (error === explain(new ReadwiseError('', 'rate'))) return 'Readwise is busy';
+  return 'offline';
 }
 
 export type Fetcher = typeof fetch;
@@ -194,6 +220,33 @@ export function listQuery(params: {
   return `/list/${s ? `?${s}` : ''}`;
 }
 
+/**
+ * A document as this app keeps it: the fields it uses, and no others.
+ *
+ * The API returns some thirty per document (word counts, tags, notes, image
+ * URLs, the reader's own annotations). The whole object used to be cached on
+ * the phone, which the privacy policy did not say and nothing needed — and a
+ * library of hundreds is one string in the host's key-value store, so size
+ * matters there too. A title can be null; every screen measures it.
+ */
+export function slim(d: Doc): Doc {
+  return {
+    id: d.id,
+    title: d.title?.trim() || 'Untitled',
+    author: d.author ?? null,
+    site_name: d.site_name ?? null,
+    source: d.source ?? null,
+    url: d.url,
+    source_url: d.source_url ?? null,
+    category: d.category,
+    location: d.location,
+    reading_progress: d.reading_progress ?? 0,
+    reading_time: d.reading_time ?? null,
+    saved_at: d.saved_at,
+    summary: d.summary ?? null,
+  };
+}
+
 /** One page of documents. Callers page explicitly — nothing here loops. */
 export const listPage = (
   opts: ClientOptions,
@@ -216,7 +269,7 @@ export async function listAll(
   let cursor: string | undefined = params.pageCursor;
   for (let i = 0; i < maxPages; i++) {
     const pageResult: ListPage = await listPage(opts, { ...params, pageCursor: cursor });
-    out.push(...(pageResult.results ?? []));
+    out.push(...(pageResult.results ?? []).map(slim));
     cursor = pageResult.nextPageCursor ?? undefined;
     if (!cursor) break;
   }
@@ -236,7 +289,7 @@ export async function fullText(opts: ClientOptions, id: string): Promise<string>
   if (!doc) throw new ReadwiseError('Article not found', 'data');
   const html = doc.html_content;
   if (!html) {
-    throw new ReadwiseError('No readable text for this article', 'data');
+    throw new ReadwiseError(NO_TEXT, 'data');
   }
   return html;
 }

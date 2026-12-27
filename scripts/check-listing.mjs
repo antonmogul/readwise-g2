@@ -24,6 +24,16 @@ for (const [field, value, max] of checks) {
   console.log(`${n <= max ? 'ok  ' : 'FAIL'} ${field}: ${n}/${max}`);
   if (n > max) ok = false;
 }
+// The listing named 0.1.0 while 0.1.1 was on the beta channel, and nothing said so.
+const listed = {
+  name: md.match(/^\| Name \(≤ 20\) \| (.+?) \|$/m)?.[1],
+  version: md.match(/^\| Version \| (.+?) \|$/m)?.[1],
+  'release notes version': md.match(/^## Release notes, version (\S+)/m)?.[1],
+};
+for (const [field, value] of Object.entries(listed)) {
+  const want = field === 'name' ? manifest.name : manifest.version;
+  if (value !== want) { console.log(`FAIL listing ${field} is ${value}, app.json says ${want}`); ok = false; }
+}
 if (/even/i.test(manifest.name)) { console.log('FAIL name must not contain "Even"'); ok = false; }
 
 if (process.argv.includes('--write')) {

@@ -18,7 +18,7 @@
 
 import {
   listAll, fullText, archive,
-  explain, type ClientOptions, type Doc,
+  explain, NO_TOKEN, type ClientOptions, type Doc,
 } from './readwise/client';
 import { htmlToText, dropLeadingTitle, excerpt } from './readwise/extract';
 import { select, type ViewKey } from './readwise/views';
@@ -45,8 +45,17 @@ export type AppDeps = {
    * and Feed triage then call Anthropic directly instead of the Brain board.
    */
   claude?: ClaudeSettings | null;
+  /**
+   * False once the account has changed since these were read. A fetch can be out
+   * for ten seconds; without this, one that landed after Remove token wrote the
+   * removed account's library back to the phone (review, 2026-12-27).
+   */
+  isCurrent?: () => boolean;
   rand?: () => number;
 };
+
+/** Whether what these dependencies fetched may still be stored. */
+const stillCurrent = (deps: AppDeps): boolean => deps.isCurrent?.() ?? true;
 
 export type LibraryState = {
   docs: Doc[];
@@ -79,18 +88,41 @@ export function withReadingProgress(docs: Doc[], positions: Positions): Doc[] {
   });
 }
 
-/**
- * The error a library carries when there is no token to fetch it with. A
- * sentinel rather than prose: the shell shows a first-run screen for it, not
- * the offline one. Sending an empty token got a 401 and greeted a new user
- * with "Offline · Readwise token rejected" (found 2026-10-29).
- */
-export const NO_TOKEN = 'no-token';
+export { NO_TOKEN };
 
 export type LoadLibraryOptions = {
   /** Skip a fresh cache — the user asked for a refresh. Still one bounded fetch. */
   force?: boolean;
 };
+
+/**
+ * Library fetches in flight, by token.
+ *
+ * The phone and the glasses each load the library when the app opens, a moment
+ * apart, and neither can see the other's request. With a long queue that is six
+ * pages each: two thirds of the minute's 20 requests gone before anything is
+ * opened, so the first article could answer 429 (audit, 2026-12-27). The second
+ * caller now gets the first one's answer.
+ */
+const fetching = new Map<string, Promise<Doc[]>>();
+
+function fetchLibrary(options: ClientOptions): Promise<Doc[]> {
+  const running = fetching.get(options.token);
+  if (running) return running;
+  const run = (async () => {
+    const pages = await Promise.all(
+      LIBRARY_LOCATIONS.map((location) =>
+        listAll(options, { location, category: 'article' }, PAGES_PER_LOCATION)),
+    );
+    // Readwise can return the same document under more than one query; dedupe
+    // by id so a row cannot appear twice in a list.
+    const byId = new Map<string, Doc>();
+    for (const d of pages.flat()) byId.set(d.id, d);
+    return [...byId.values()];
+  })().finally(() => fetching.delete(options.token));
+  fetching.set(options.token, run);
+  return run;
+}
 
 /**
  * Load the library, preferring a fresh cache and falling back to a stale one.
@@ -119,17 +151,8 @@ export async function loadLibraryState(deps: AppDeps, options: LoadLibraryOption
   }
 
   try {
-    const pages = await Promise.all(
-      LIBRARY_LOCATIONS.map((location) =>
-        listAll(deps.readwise, { location, category: 'article' }, PAGES_PER_LOCATION)),
-    );
-    // Readwise can return the same document under more than one query; dedupe
-    // by id so a row cannot appear twice in a list.
-    const byId = new Map<string, Doc>();
-    for (const d of pages.flat()) byId.set(d.id, d);
-    const docs = [...byId.values()];
-
-    await saveLibrary(deps.kv, docs, now);
+    const docs = await fetchLibrary(deps.readwise);
+    if (stillCurrent(deps)) await saveLibrary(deps.kv, docs, now);
     return { docs: withReadingProgress(docs, positions), fetchedAt: now, stale: false, error: null };
   } catch (e) {
     const error = explain(e);
@@ -262,24 +285,13 @@ export async function recordProgress(
 }
 
 /**
- * Archive an article remotely, then commit the same change locally.
+ * The remote half of an archive: Readwise's answer, and nothing local.
  *
  * Readwise success is the commit boundary. Removing first made a failed PATCH
- * look successful until the next sync resurrected the row. Returning the
- * updated document list rather than refetching is still deliberate: a library
- * refetch costs up to six requests and cannot make the confirmed write truer.
+ * look successful until the next sync resurrected the row. The caller then takes
+ * the article out of its list rather than refetching: a library refetch costs up
+ * to six requests and cannot make the confirmed write truer.
  */
-/**
- * The library an archive applies to — a value, or a getter read AFTER Readwise
- * has answered. The glasses pass a getter: a refresh can land while the PATCH
- * is in flight, and filtering the snapshot captured before it would write
- * that older library back over the fresh one (review of PR #1, 2026-10-29).
- */
-export type LibrarySource = LibraryState | (() => LibraryState);
-const current = (source: LibrarySource): LibraryState =>
-  typeof source === 'function' ? source() : source;
-
-/** The remote half of an archive: Readwise's answer, and nothing local. */
 export async function archiveRemote(
   deps: AppDeps,
   id: string,
@@ -372,25 +384,6 @@ export function libraryStore(io: LibraryIO): LibraryStore {
 /** Persist a library the way a fetch does — the cache the offline story boots from. */
 export const persistLibrary = (deps: AppDeps, state: LibraryState): Promise<void> =>
   saveLibrary(deps.kv, state.docs, state.fetchedAt);
-
-/**
- * Archive remotely, then commit the same change locally — for a caller with
- * one archive in flight at a time (the phone). The glasses use `archiveRemote`
- * and commit through their `libraryStore`, which serialises concurrent writes.
- */
-export async function archiveArticle(
-  deps: AppDeps,
-  source: LibrarySource,
-  id: string,
-): Promise<{ state: LibraryState; archived: boolean; error: string | null }> {
-  const r = await archiveRemote(deps, id);
-  if (!r.archived) return { state: current(source), ...r };
-  const next = withoutDoc(current(source), id);
-  // Update the cache only after Readwise accepted the mutation, or reopening
-  // the app can preserve a local state that never existed remotely.
-  await persistLibrary(deps, next);
-  return { state: next, archived: true, error: null };
-}
 
 /**
  * Drop articles archived this session from a freshly fetched library. Pure,
@@ -563,13 +556,18 @@ export async function loadDigest(
 
   const sections = applyTriage(docs, picks);
   if (sections.length === 0) return fallback(error);
-  await saveDigest(deps.kv, picks, now);
+  if (stillCurrent(deps)) await saveDigest(deps.kv, picks, now);
   return { sections, fromBrain: true, considered: docs.length, builtAt: now, error };
 }
 
 /** "Last synced" for the offline banner. Local time — it is read by a human. */
-export function syncedAt(fetchedAt: number): string | null {
+export function syncedAt(fetchedAt: number, now = Date.now()): string | null {
   if (!fetchedAt) return null;
   const d = new Date(fetchedAt);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  // A cache can be days old. "14:05" alone passed last week's library off as
+  // this afternoon's.
+  if (d.toDateString() === new Date(now).toDateString()) return time;
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+  return `${d.getDate()} ${month} ${time}`;
 }

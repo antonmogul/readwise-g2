@@ -17,6 +17,8 @@
     "standin": "node scripts/standin.mjs",
     "pack": "npm run build && node scripts/pack.mjs",
     "pack:private": "tsc && vite build --mode private && node scripts/pack.mjs --private",
+    "listing": "node scripts/check-listing.mjs",
+    "hub": "node scripts/hub.mjs",
     "beta:prepare": "npm test && npm run pack",
     "beta:prepare:private": "npm test && npm run pack:private"
   },

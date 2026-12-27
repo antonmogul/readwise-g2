@@ -69,7 +69,7 @@ async function post<T>(
     return json;
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw new Error('The Brain took too long to answer.');
-    if (e instanceof TypeError) throw new Error('Cannot reach the Brain — is the Mac mini on the tailnet?');
+    if (e instanceof TypeError) throw new Error('Cannot reach the Brain — is it running and on your tailnet?');
     throw e;
   } finally {
     clearTimeout(timer);
@@ -127,7 +127,7 @@ export function answerPrompt(question: string, search: LibrarySearch, queue: rea
     `[${q.id}] ${oneLine(q.title)}${q.site ? ` — ${q.site}` : ''}${q.minutes ? ` · ${q.minutes} min` : ''}`);
 
   return [
-    `Anton asked his Readwise library a question, out loud, from his glasses:`,
+    `The reader asked their Readwise library a question, out loud, from their glasses:`,
     `"${oneLine(question)}"`,
     ``,
     `Answer from the material below: his own library and highlights.`,

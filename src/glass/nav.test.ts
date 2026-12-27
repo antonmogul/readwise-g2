@@ -699,3 +699,15 @@ describe('summaries are asked for, never assumed', () => {
     }
   });
 });
+
+describe('an article whose text did not arrive', () => {
+  const reader: Route = { name: 'reader', view: 'recent', id: 'a', back: 0, page: 0 };
+  it('press asks for it again, on the same screen', () => {
+    const s = step(reader, withCtx({ textFailed: true }), 'press');
+    expect(s.route).toBe(reader);
+    expect(s.effect).toEqual({ kind: 'openReader', id: 'a' });
+  });
+  it('otherwise press still steps back to the summary', () => {
+    expect(step(reader, withCtx({}), 'press').route.name).toBe('summary');
+  });
+});

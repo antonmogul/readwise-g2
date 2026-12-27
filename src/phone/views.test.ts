@@ -182,7 +182,7 @@ describe('libraryVM', () => {
 
   it('says so when nothing was ever cached', () => {
     const vm = libraryVM([], [], noFilter(), { stale: true, syncedAt: null });
-    expect(vm.staleNote).toContain('no library cached');
+    expect(vm.staleNote).toContain('no library is saved on this phone yet');
   });
 
   it('has no stale note when the data is current', () => {

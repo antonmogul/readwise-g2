@@ -139,18 +139,33 @@ function text(spec: Partial<TextSpec> & { containerName: string; content: string
   } as TextSpec;
 }
 
-/** Top line: where you are. Dim, because it is furniture, not content. */
-export const header = (content: string): TextSpec =>
-  text({ containerName: 'header', content, xPosition: FRAME.x, yPosition: ROW.header, width: FRAME.width, height: lines(1), borderColor: INK.mid, textColor: TEXT.furniture });
+/**
+ * Header and footer hold ONE line. A notice carries a reason or a title, so it
+ * can be longer than that, and a second line would print over the tile below.
+ */
+const fitLine = (s: string): string => fitPx(s, innerWidth(FRAME.width, 4));
+
+/**
+ * Top line: where you are. Dim, because it is furniture, not content — unless
+ * it is carrying `news`: a refresh result or "offline since" is the one line on
+ * the screen most worth reading, and it used to be drawn at the furniture's
+ * level 2 (audit, 2026-12-11). `textColor` changes in place, so a notice
+ * arriving or leaving is still an upgrade, not a rebuild.
+ */
+export const header = (content: string, news = false): TextSpec =>
+  text({ containerName: 'header', content: fitLine(content), xPosition: FRAME.x, yPosition: ROW.header, width: FRAME.width, height: lines(1), borderColor: INK.mid, textColor: news ? TEXT.primary : TEXT.furniture });
 
 /**
  * Bottom line: what the gestures do here.
  *
  * Always present. There are only four gestures and no affordances on a HUD —
  * without this line the user has to remember what each screen accepts.
+ *
+ * A `notice` takes its place for one gesture and is drawn at full brightness:
+ * "Archive failed" at level 1 was the dimmest text on the glasses.
  */
-export const footer = (content: string): TextSpec =>
-  text({ containerName: 'footer', content, xPosition: FRAME.x, yPosition: ROW.footer, width: FRAME.width, height: lines(1), borderColor: INK.mid, textColor: TEXT.quiet });
+export const footer = (hints: string, notice: string | null = null): TextSpec =>
+  text({ containerName: 'footer', content: fitLine(notice ?? hints), xPosition: FRAME.x, yPosition: ROW.footer, width: FRAME.width, height: lines(1), borderColor: INK.mid, textColor: notice ? TEXT.primary : TEXT.quiet });
 
 /**
  * One grammar for every footer and every closing line: gesture, then the verb,
@@ -440,6 +455,24 @@ export function fitBytes(s: string, maxBytes: number): string {
 }
 
 /**
+ * Cut a word wider than the line into pieces that fit. A title that is a bare
+ * URL came back as ONE 945px line for a 527px card; the firmware then wrapped
+ * it to a third line inside a two-line box and printed over the next card
+ * (audit probe, 2026-12-11). Iterates by code point so a pair is never split.
+ */
+function breakWord(word: string, innerPx: number): string[] {
+  if (textWidth(word) <= innerPx) return [word];
+  const out: string[] = [];
+  let piece = '';
+  for (const ch of word) {
+    if (piece && textWidth(piece + ch) > innerPx) { out.push(piece); piece = ''; }
+    piece += ch;
+  }
+  if (piece) out.push(piece);
+  return out;
+}
+
+/**
  * Wrap text into rendered lines, greedily on word boundaries, measured in the
  * firmware font — so a line count here matches the line count on the glass.
  *
@@ -457,7 +490,7 @@ export function wrapLines(s: string, innerPx: number): string[] {
     let line = '';
     // Filter empties: runs of spaces (and a trailing space) would otherwise
     // become empty "words" that pad a line with whitespace it cannot use.
-    for (const word of para.split(' ').filter(Boolean)) {
+    for (const word of para.split(' ').filter(Boolean).flatMap((w) => breakWord(w, innerPx))) {
       const candidate = line ? `${line} ${word}` : word;
       if (textWidth(candidate) <= innerPx) { line = candidate; continue; }
       if (line) out.push(line);

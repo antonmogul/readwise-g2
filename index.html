@@ -4,6 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Readwise</title>
+    <style>
+      /* The browser's default 8px body margin framed the whole app in white and
+         pushed the header out of line with everything fixed to the screen. */
+      body { margin: 0; background: #EEEEEE; }
+      button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+      :focus-visible { outline: 2px solid #232323; outline-offset: 2px; }
+      :focus:not(:focus-visible) { outline: none; }
+    </style>
   </head>
   <body>
     <div id="app"></div>

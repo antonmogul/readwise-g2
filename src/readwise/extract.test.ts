@@ -34,6 +34,11 @@ describe('decodeEntities', () => {
     expect(decodeEntities('&#8217;s &#x2014; here')).toBe('’s — here');
   });
 
+  // String.fromCodePoint throws past 0x10FFFF, which lost the whole article.
+  it('drops an impossible character rather than the article', () => {
+    expect(decodeEntities('a&#x110000;b&#99999999;c')).toBe('abc');
+  });
+
   // Blanking an unknown entity would silently eat text; leaving it is honest.
   it('leaves unknown entities alone', () => {
     expect(decodeEntities('&notareal; thing')).toBe('&notareal; thing');

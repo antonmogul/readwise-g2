@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  home, list, summary, reader, readerStatus, offline, loading, welcome, windowFor, metaLine, articleCardTitle,
+  home, list, summary, reader, readerStatus, offline, loading, welcome, windowFor, metaLine, articleCardTitle, articleCard,
   summarySheets, readerSheets, sheetProgress, sheetForProgress,
   askListening, askWorking, askAnswer, askAnswerSheets, askError, answers,
   digest, section, navigationMenu, homeMenu, gestureForMenuItem, MENU, VISIBLE_ROWS, ARTICLE_ROWS,
@@ -207,8 +207,32 @@ describe('home', () => {
   // surfaces disagreeing about how current the data was.
   it('marks the header when the library is stale and preserves sync time', () => {
     const s = home(homeData({ stale: true, syncedAt: '18:20' }));
-    expect(s.containers[0].content).toBe('Readwise  ·  offline since 18:20');
+    expect(s.containers[0].content).toBe('Readwise  ·  offline · library from 18:20');
     assertValid(s);
+  });
+
+  it('names a cause the reader can fix instead of calling everything offline', () => {
+    const s = home(homeData({ stale: true, syncedAt: '26 Dec 18:20', staleReason: 'token rejected' }));
+    expect(s.containers[0].content).toContain('token rejected · library from 26 Dec 18:20');
+    // One line, always: a second would print over the dashboard below.
+    expect(textWidth(s.containers[0].content)).toBeLessThanOrEqual(FRAME.width - 8);
+  });
+
+  // "Offline" and "Archive failed" were the dimmest text on the glasses.
+  it('draws news at full brightness and furniture dim', () => {
+    const at = (s: Screen, name: string) => s.containers.find((c) => c.containerName === name)!.textColor;
+    expect(at(home(homeData()), 'header')).toBe(TEXT.furniture);
+    expect(at(home(homeData({ stale: true })), 'header')).toBe(TEXT.primary);
+    expect(at(home(homeData(), 0, '■ Library refreshed'), 'header')).toBe(TEXT.primary);
+    expect(at(list('recent', docs(3), 0), 'footer')).toBe(TEXT.quiet);
+    expect(at(list('recent', docs(3), 0, '○ Archive failed · article kept'), 'footer')).toBe(TEXT.primary);
+  });
+
+  it('fits a long notice to its one line', () => {
+    const s = list('recent', docs(3), 0, `○ Not archived · ${'A very long title that goes on '.repeat(4)}`);
+    const foot = s.containers.find((c) => c.containerName === 'footer')!;
+    expect(foot.content.endsWith('…')).toBe(true);
+    expect(textWidth(foot.content)).toBeLessThanOrEqual(FRAME.width - 8);
   });
 
   it('says nothing extra when the data is current', () => {
@@ -606,6 +630,18 @@ describe('reader', () => {
     expect(textWidth(head)).toBeLessThanOrEqual(SHEET.width - 12);
   });
 
+  // Open since the 0.4.0 review: a turned sheet dropped the line just read.
+  it('opens every later sheet on the end of the one before', () => {
+    const sheets = readerSheets(d, ARTICLE);
+    for (let i = 1; i < count; i++) {
+      const lead = content(reader(d, ARTICLE, i)).split('\n\n')[1];
+      const last = sheets[i - 1].text.split(/(?<=\.) /).at(-1)!.split('\n').at(-1)!;
+      expect(lead.startsWith(last)).toBe(true);
+    }
+    // Drawn only: the offsets a saved position is measured in do not overlap.
+    for (let i = 1; i < count; i++) expect(sheets[i].start).toBeGreaterThanOrEqual(sheets[i - 1].end);
+  });
+
   it('loses no text across sheets', () => {
     const seen = Array.from({ length: count }, (_, i) => content(reader(d, ARTICLE, i))).join(' ');
     for (let p = 0; p < 60; p++) expect(seen).toContain(`Paragraph ${p} sentence 2 says`);
@@ -710,6 +746,26 @@ describe('menu hints', () => {
     for (const s of screens) {
       for (const c of s.containers) expect(c.content).not.toMatch(/(^|[^-])Hold menu/);
     }
+  });
+});
+
+describe('article card', () => {
+  it('uses the line a short title leaves for length and publication', () => {
+    expect(articleCard(doc({ id: '1', title: 'Short title' }))).toBe('Short title\n7 min · The Guardian');
+    expect(articleCard(doc({ id: '1', title: 'Short title', reading_time: null }))).toBe('Short title\nThe Guardian');
+    expect(articleCard(doc({ id: '1', title: 'Short title', reading_time: null, site_name: null, author: null }))).toBe('Short title');
+  });
+
+  it('gives a two-line title both lines', () => {
+    const title = 'A headline long enough that the firmware has to wrap it onto a second line of the card';
+    expect(articleCard(doc({ id: '1', title }))).toBe(articleCardTitle(title));
+  });
+
+  it('never draws a third line, even for a bare URL', () => {
+    const url = `https://example.com/${'a-very-long-slug-'.repeat(8)}`;
+    const lines = articleCard(doc({ id: '1', title: url })).split('\n');
+    expect(lines.length).toBeLessThanOrEqual(2);
+    for (const l of lines) expect(textWidth(l)).toBeLessThanOrEqual(FRAME.width - 8 - 25);
   });
 });
 
@@ -955,7 +1011,7 @@ describe('asking screens', () => {
   });
 
   it('says why an answer failed, and the way on', () => {
-    expect(content(askError('Cannot reach the Brain — is the Mac mini on the tailnet?')))
+    expect(content(askError('Cannot reach the Brain — is it running and on your tailnet?')))
       .toMatch(/tailnet\?\n\n▶ Press try again · Double back$/);
   });
 
@@ -995,5 +1051,14 @@ describe('menu labels fit the OS menu', () => {
       reader(d, 'Body', 0, null, { hasNext: true }).menuItems!,
     ];
     for (const item of menus.flat()) expect(item.itemName.length, item.itemName).toBeLessThanOrEqual(18);
+  });
+});
+
+describe('the stale header', () => {
+  // The reason and the age both have to survive the fit: the age is the half
+  // that was cut when the reason was a sentence.
+  it.each(['token rejected', 'Readwise is busy', 'offline', 'no token'])('keeps the sync time next to "%s"', (staleReason) => {
+    const s = home(homeData({ stale: true, staleReason, syncedAt: '29 Aug 13:35' }));
+    expect(s.containers.find((c) => c.containerName === 'header')!.content).toContain('29 Aug 13:35');
   });
 });

@@ -29,11 +29,12 @@ import { mountPhone } from './phone/app';
 import { readToken, useHostStore, hydrate } from './readwise/token';
 import { readClaude, hydrateClaude } from './brain/settings';
 import { boardEnabled } from './brain/summarise';
+import { PUBLIC_BUILD } from './build';
 import { localStorageOnly, withHost, type AppStorage } from './readwise/storage';
 import {
   select, savesByDay, isArticle, reconcileRows, HALF_READ_MIN, HALF_READ_MAX, type ViewKey,
 } from './readwise/views';
-import { readingMinutes, type Doc } from './readwise/client';
+import { readingMinutes, staleReason, NO_TEXT, type Doc } from './readwise/client';
 import {
   transcribe, searchLibrary, askLibrary, queueFrom, docFromHit, type LibrarySearch,
 } from './brain/library';
@@ -53,6 +54,7 @@ import {
 } from './glass/nav';
 import { gestureFrom, acceptHold, lifecycleFrom } from './main-gestures';
 import { diffScreens } from './glass/diff';
+import { failedArchives } from './glass/notices';
 import { settleWithin, accepted } from './settle';
 import type { Screen, TextSpec } from './glass/layout';
 
@@ -93,6 +95,9 @@ const libraryWrites = libraryStore({
   write: (s) => { library = { ...s, docs: withReadingProgress(s.docs, sessionProgress) }; },
   persist: (s) => persistLibrary(deps(), s),
 });
+
+/** Archives that failed after the reader had moved on, waiting for a screen to say so. */
+const unarchived = failedArchives();
 
 type ArticleRoute = Extract<Route, { name: 'summary' | 'reader' }>;
 
@@ -140,12 +145,16 @@ const opening = new Map<string, Promise<void>>();
  */
 let storage: AppStorage = localStorageOnly();
 
-const deps = (): AppDeps => ({
-  readwise: { token: readToken() },
-  claude: readClaude(),
-  kv: storage.kv,
-  now: () => Date.now(),
-});
+const deps = (): AppDeps => {
+  const token = readToken();
+  return {
+    readwise: { token },
+    claude: readClaude(),
+    kv: storage.kv,
+    now: () => Date.now(),
+    isCurrent: () => readToken() === token,
+  };
+};
 
 /**
  * Every bridge call is serialised through this. The SDK docs are explicit that
@@ -178,7 +187,18 @@ const RENDER_SOFT_MS = 5000;
 // is useful on its own, and waiting on the glasses would leave the phone blank
 // whenever they are not connected.
 const phoneRoot = document.querySelector<HTMLElement>('#app');
-const phone = phoneRoot ? mountPhone(phoneRoot) : null;
+/**
+ * What the phone did that the glasses must follow. The two share a cache but
+ * not a memory: an article archived on the phone stayed on the glasses, and a
+ * token saved on the phone left them on Welcome until someone pressed. Inert
+ * until the glasses side has started — the phone mounts first, and in a plain
+ * browser there is no glasses side.
+ */
+let onPhone: { accountChanged(): void; archived(id: string): void } | null = null;
+const phone = phoneRoot ? mountPhone(phoneRoot, {
+  accountChanged: () => onPhone?.accountChanged(),
+  archived: (id) => onPhone?.archived(id),
+}) : null;
 
 const bridge = await waitForEvenAppBridge();
 
@@ -364,6 +384,8 @@ let digestLoading = false;
 let feedArchived: string[] = [];
 /** One-action feedback; cleared as soon as the user does something else. */
 let operationNotice: string | null = null;
+/** Up while a refresh the reader asked for is running; `refresh` replaces it. */
+const REFRESHING = '□ Refreshing library…';
 /** When the last hold was accepted — see `acceptHold`. */
 let lastHoldAt = 0;
 
@@ -455,6 +477,10 @@ function remember(id: string, a: Article): void {
   }
 }
 
+/** Its text did not arrive, and might if asked again — unlike an article that has none. */
+const textFailed = (a: Article | undefined): boolean =>
+  a !== undefined && !a.text && a.error !== null && a.error !== NO_TEXT;
+
 /** The reader sheet an article reopens at — where it was left. */
 function resumeSheet(id: string): number {
   const a = articles.get(id);
@@ -497,6 +523,7 @@ function homeOverview(): S.HomeOverview {
       doc.reading_progress > HALF_READ_MIN && doc.reading_progress < HALF_READ_MAX).length,
     syncedAt: syncedAt(library?.fetchedAt ?? 0),
     stale: Boolean(library?.stale),
+    staleReason: library?.stale ? staleReason(library.error) : null,
     feed,
     counts,
   };
@@ -519,7 +546,7 @@ function summaryArgs(
     if (!a) return ['Loading…', true, true, {}];
     // Nothing to show and nothing cached: the failure IS the result, and
     // saying so beats "Loading…" forever on an article that will never arrive.
-    return [a.error ?? 'No readable text for this article.', false, true, {}];
+    return [a.error ?? NO_TEXT, false, true, {}];
   }
   // Offered until the text is known to be missing (there is nothing to send),
   // and only when something can write it: the reader's Claude key, or a build
@@ -535,16 +562,16 @@ function currentScreen(): Screen {
   if (!library) return S.loading();
 
   // No token and nothing cached: first run, not an outage.
-  if (library.docs.length === 0 && library.error === NO_TOKEN) return S.welcome();
+  if (library.docs.length === 0 && library.error === NO_TOKEN) return S.welcome(operationNotice);
 
   // No library AND an error means there is nothing to show but the error.
   if (library.docs.length === 0 && library.error) {
-    return S.offline(library.error, syncedAt(library.fetchedAt));
+    return S.offline(library.error, syncedAt(library.fetchedAt), operationNotice);
   }
 
   switch (route.name) {
     case 'offline':
-      return S.offline(library.error ?? 'Offline', syncedAt(library.fetchedAt));
+      return S.offline(library.error ?? 'Offline', syncedAt(library.fetchedAt), operationNotice);
 
     case 'home':
       // The header carries a one-shot notice (how a refresh went) or marks a
@@ -560,7 +587,10 @@ function currentScreen(): Screen {
         feedDigest?.sections ?? [],
         route.focus,
         feedDigest?.fromBrain ?? false,
-        digestLoading,
+        // No digest yet means one is on its way: entering the Feed renders
+        // before the effect that loads it sets the flag, and that first frame
+        // said "Nothing new in the feed." about a feed nobody had looked at.
+        digestLoading || feedDigest === null,
         feedDigest?.error ?? null,
         operationNotice,
       );
@@ -594,8 +624,10 @@ function currentScreen(): Screen {
       const opts = { hasNext: hasNext(route) };
       if (!a) return S.readerStatus(d, 'Loading the article…', articleSection(route), opts);
       if (!a.text) {
+        const why = a.error ?? NO_TEXT;
         return S.readerStatus(
-          d, a.error ?? 'No readable text for this article.', articleSection(route), opts,
+          d, `${why}\n\n${textFailed(a) ? 'Press to try again · Double back' : 'It may open in Reader on your phone. Double back'}`,
+          articleSection(route), opts,
         );
       }
       return S.reader(d, a.text, route.page, articleSection(route), opts);
@@ -634,6 +666,7 @@ const FAKE_MIC = import.meta.env?.VITE_FAKE_MIC as string | undefined;
 
 /** Open the glasses microphone. False when it would not open. */
 async function openMic(): Promise<boolean> {
+  if (PUBLIC_BUILD) return false;
   if (FAKE_MIC) { void playFakeMic(FAKE_MIC); return true; }
   // The mic needs the startup page to exist (SDK README) — it always does by
   // the time anyone can ask; drawing Home created it.
@@ -642,7 +675,7 @@ async function openMic(): Promise<boolean> {
 }
 
 async function closeMic(): Promise<void> {
-  if (!mic) return;
+  if (PUBLIC_BUILD || !mic) return;
   mic = null;
   if (FAKE_MIC) return;
   await serial(() => withTimeout(bridge.audioControl(false))).catch(() => {});
@@ -657,6 +690,7 @@ async function closeMic(): Promise<void> {
  * person would make, so both paths go through the reducer.
  */
 function onAudio(frame: Uint8Array): void {
+  if (PUBLIC_BUILD) return;
   const m = mic;
   if (!m || route.name !== 'ask' || route.phase !== 'listening') return;
   m.speech.push(frame);
@@ -724,6 +758,9 @@ function resolvePick(id: string, found: LibrarySearch): Doc {
  * question must not take over the screen.
  */
 async function sendQuestion(): Promise<void> {
+  // The constant, not `boardEnabled()`: the bundler folds this one, which is
+  // what keeps the board's endpoints out of the public package altogether.
+  if (PUBLIC_BUILD) return;
   const m = mic;
   if (!m) return;
   const seq = m.seq;
@@ -762,15 +799,24 @@ async function sendQuestion(): Promise<void> {
  * Returns the in-flight load when there is one. Pressing again is the natural
  * response to "nothing happened", and re-requesting there turned a single 429
  * into a burst against the endpoint that had just rejected us.
+ *
+ * Only an answer is held for the session. A failure used to be held as well, so one
+ * dropped request made that article unreadable until the app was relaunched
+ * (audit, 2026-12-27); opening it again now asks again.
  */
 function openArticle(id: string): Promise<void> {
-  if (articles.has(id)) return Promise.resolve();
+  const held = articles.get(id);
+  // An article that HAS no text (a video, a stub) is an answer too: asking
+  // again would spend a request to hear it twice.
+  if (held && !textFailed(held)) return Promise.resolve();
   const inFlight = opening.get(id);
   if (inFlight) return inFlight;
   const doc = findDoc(id);
   if (!doc) return Promise.resolve();
 
   const load = (async () => {
+    // Back to "Loading…" rather than last time's error, so the retry shows.
+    if (articles.delete(id)) await render();
     const t = await loadArticleText(deps(), doc);
     const a: Article = {
       doc, text: t.text, error: t.error,
@@ -830,8 +876,10 @@ async function refreshFeedPicks(prefix = ''): Promise<void> {
   operationNotice = `${prefix}□ Refreshing Feed…`;
   await render();
   const pruned = feedDigest;
-  const refreshed = await loadFeedDigest(deps(), { forceTriage: true, excludeIds });
+  const mine = deps();
+  const refreshed = await loadFeedDigest(mine, { forceTriage: true, excludeIds });
   digestLoading = false;
+  if (!mine.isCurrent!()) { feedDigest = null; return; }
   if (refreshed.error && refreshed.sections.length === 0) {
     feedDigest = pruned;
     operationNotice = `${prefix}○ Feed refresh unavailable`;
@@ -844,12 +892,26 @@ async function refreshFeedPicks(prefix = ''): Promise<void> {
 }
 
 /**
+ * Whether the reader is still where an archive left them.
+ *
+ * Not only the same route object: a refresh, or an archive on the phone,
+ * re-points an open article's way back and makes a new one for the same screen.
+ * The pending line then stayed up for good. That line still being there is what
+ * says no gesture has happened since.
+ */
+function stillOn(from: Route): boolean {
+  if (route === from) return true;
+  const place = (r: Route) => `${r.name} ${'id' in r ? r.id : 'view' in r ? r.view : ''}`;
+  return place(route) === place(from) && Boolean(operationNotice?.startsWith('□ Archiving'));
+}
+
+/**
  * Show how an effect turned out — if the screen it was started from is still
  * the one up. A result arriving after the user has moved on belongs to a
  * screen they have left, and would read as being about the one they are on.
  */
 async function report(from: Route, notice: string): Promise<void> {
-  if (route !== from) return;
+  if (!stillOn(from)) return;
   operationNotice = notice;
   await render();
 }
@@ -901,8 +963,9 @@ async function perform(effect: Effect): Promise<void> {
       if (effect.retry) feedDigest = null;
       digestLoading = true;
       await render();
+      const mine = deps();
       try {
-        feedDigest = await loadFeedDigest(deps(), { excludeIds: feedArchived });
+        feedDigest = await loadFeedDigest(mine, { excludeIds: feedArchived });
         feedArchived = [];
       } catch (e) {
         console.error('[readwise] digest failed', e);
@@ -910,6 +973,12 @@ async function perform(effect: Effect): Promise<void> {
           error: (e as Error).message };
       }
       digestLoading = false;
+      // The account changed meanwhile: this Feed is the old one's. Load the new
+      // one only if someone is looking at the screen.
+      if (!mine.isCurrent!()) {
+        feedDigest = null;
+        if (route.name === 'digest') return perform({ kind: 'loadDigest' });
+      }
       await render();
       return;
     }
@@ -949,6 +1018,7 @@ async function perform(effect: Effect): Promise<void> {
     case 'archive': {
       if (!library) return;
       const landed = route;
+      const title = findDoc(effect.id)?.title ?? 'previous article';
       // The route already shows the next article. Its text is fetched while
       // Readwise handles the archive, rather than after.
       if (effect.next) void openArticle(effect.next);
@@ -959,7 +1029,15 @@ async function perform(effect: Effect): Promise<void> {
         // landed meanwhile may have been fetched without it: put it back from
         // that snapshot, so a failed archive never loses the article.
         await libraryWrites.commit((s) => restoreDoc(s!, lastFetched, effect.id), false);
-        await report(landed, effect.next ? '○ Archive failed · previous article kept' : '○ Archive failed · article kept');
+        if (stillOn(landed)) {
+          await report(landed, effect.next ? '○ Archive failed · previous article kept' : '○ Archive failed · article kept');
+        } else {
+          // Moved on already: held for the next screen that can say it. A list
+          // can take the line now; a sheet being read must not be redrawn.
+          unarchived.add(title);
+          const line = route.name === 'summary' ? null : unarchived.take(route);
+          if (line) { operationNotice = line; await render(); }
+        }
         return;
       }
       // Confirmed: removed from the library as it stands NOW, serialised with
@@ -969,6 +1047,7 @@ async function perform(effect: Effect): Promise<void> {
         archived.confirm(effect.id);
         return withoutDoc(s!, effect.id);
       });
+      phone?.archived(effect.id);
       articles.delete(effect.id);
       // Drop the archived row from the held list rather than re-selecting —
       // re-selecting would redraw a Surprise view and move everything under
@@ -997,6 +1076,7 @@ async function perform(effect: Effect): Promise<void> {
     }
 
     case 'listen': {
+      if (PUBLIC_BUILD) return;
       const seq = ++askSeq;
       question = null;
       await closeMic();
@@ -1080,6 +1160,7 @@ function navContext(): NavContext {
   }
   return {
     rows,
+    textFailed: textFailed(a),
     pages: route.name === 'reader' && a?.text ? S.readerSheets(a.doc, a.text).length : 1,
     summaryPages,
     resumePage: route.name === 'summary' ? resumeSheet(route.id) : 0,
@@ -1126,8 +1207,8 @@ async function handleGesture(g: Gesture): Promise<void> {
   // tells it apart from the title under it. ✓ is not in the firmware font.
   operationNotice = next.effect.kind === 'archive'
     ? (next.effect.next ? '□ Archiving previous…' : '□ Archiving in Readwise…')
-    : next.effect.kind === 'refresh' ? '□ Refreshing library…'
-      : null;
+    : next.effect.kind === 'refresh' ? REFRESHING
+      : unarchived.take(next.route);
   route = next.route;
 
   // The mic is open only while the listening screen is up. Leaving it by any
@@ -1166,6 +1247,34 @@ async function handleGesture(g: Gesture): Promise<void> {
 // ------------------------------------------------------------------- load
 
 /**
+ * Put the route on the offline screen whenever that is what is drawn.
+ *
+ * `currentScreen()` shows Offline for ANY empty library with an error, but only
+ * a missing token moved the route there. With a rejected token, or no signal on
+ * a first launch, the glasses said "Press retry" while the reducer still
+ * believed it was on Home: the press opened an empty list, nothing was fetched,
+ * and there was no way on (reproduced 2026-12-27).
+ */
+function routeForLibrary(): void {
+  if (!library) return;
+  const nothingToShow = library.docs.length === 0 && library.error !== null;
+  if (nothingToShow) {
+    if (route.name !== 'offline') route = { name: 'offline' };
+  } else if (route.name === 'offline') {
+    route = { name: 'home', focus: 0 };
+  }
+}
+
+/** How a refresh the reader asked for went, for the notice line. */
+function refreshOutcome(l: LibraryState): string {
+  if (l.error === NO_TOKEN) return '○ No token yet · add it on the phone';
+  // The offline screen already carries the reason in full above this line.
+  if (l.error && l.docs.length === 0) return `○ Still not working at ${syncedAt(Date.now())} · Press retry`;
+  if (l.error) return `○ Refresh failed · ${l.error}`;
+  return `■ Library refreshed · ${l.docs.length} articles`;
+}
+
+/**
  * Load the library. Called once at startup and on an explicit retry.
  *
  * There is NO poll. The rate limit is 20 requests/minute, the library is
@@ -1178,12 +1287,19 @@ async function handleGesture(g: Gesture): Promise<void> {
  * marker, and then the older snapshot brought the article back.
  */
 const refresh = singleFlight(async (opts: { force?: boolean } = {}): Promise<void> => {
-  const from = route;
   try {
     // Ticketed before the fetch: a marker confirmed after this moment is kept
     // until a snapshot that could have known about it says the article is gone.
-    const startedAt = archived.tick();
-    const fetched = await loadLibraryState(deps(), opts);
+    let startedAt = archived.tick();
+    let mine = deps();
+    let fetched = await loadLibraryState(mine, opts);
+    // The token was changed on the phone while this was out. Its answer belongs
+    // to the old account, and whoever asked since has joined this same run.
+    while (!mine.isCurrent!()) {
+      startedAt = archived.tick();
+      mine = deps();
+      fetched = await loadLibraryState(mine);
+    }
     lastFetched = fetched;
     // Nothing archived this session comes back with a snapshot, however old
     // the snapshot. Filtering, the bookkeeping and the decision to re-cache
@@ -1200,17 +1316,10 @@ const refresh = singleFlight(async (opts: { force?: boolean } = {}): Promise<voi
       return state;
     }, (next) => prunedAny && wasFetched(next));
     if (!library) return;
-    // No token yet: the welcome screen, which retries on press like offline.
-    if (library.docs.length === 0 && library.error === NO_TOKEN) {
-      route = { name: 'offline' };
-    } else if (route.name === 'offline' && library.docs.length > 0) {
-      route = { name: 'home', focus: 0 };
-    }
-    if (opts.force && route === from) {
-      operationNotice = library.error
-        ? `○ Refresh failed · ${library.error}`
-        : `■ Library refreshed · ${library.docs.length} articles`;
-    }
+    routeForLibrary();
+    // Only over its own pending line: any gesture since has replaced that, and
+    // the reader is then on a screen this is not about.
+    if (operationNotice === REFRESHING) operationNotice = refreshOutcome(library);
     // The held rows are reconciled on EVERY route, not only a list: an article
     // open from a list that is refreshed underneath it would otherwise back out
     // into rows the library no longer has. Order is kept and Surprise is not
@@ -1227,6 +1336,8 @@ const refresh = singleFlight(async (opts: { force?: boolean } = {}): Promise<voi
     // freeze the HUD on its last frame with no screen and no log.
     console.error('[readwise] library load failed', e);
     await libraryWrites.commit(() => ({ docs: [], fetchedAt: 0, stale: true, error: (e as Error).message }), false);
+    routeForLibrary();
+    operationNotice = null;
   }
   try {
     await render();
@@ -1235,9 +1346,49 @@ const refresh = singleFlight(async (opts: { force?: boolean } = {}): Promise<voi
   }
 });
 
+onPhone = {
+  accountChanged() { void accountChanged(); },
+  archived(id) { void archivedOnPhone(id); },
+};
+
 // Draw BEFORE the library is asked for. The first frame used to wait on the
 // whole fetch — bridge, hydration, then up to six Readwise requests — and the
 // glasses showed the OS launch state meanwhile; the loading screen existed but
 // nothing ever drew it (found 2026-10-29). One extra rebuild, and a frame at once.
 await render().catch((e) => console.error('[readwise] first render failed', e));
 await refresh();
+
+/**
+ * A different account, or none. Nothing held in memory belongs to it: not the
+ * library, not a question half asked, not the line at the top of the screen.
+ */
+async function accountChanged(): Promise<void> {
+  askSeq++;
+  question = null;
+  void closeMic();
+  feedDigest = null;
+  feedArchived = [];
+  articles.clear();
+  rows = [];
+  lastFetched = null;
+  operationNotice = null;
+  route = { name: 'home', focus: 0 };
+  await libraryWrites.commit(() => ({ docs: [], fetchedAt: 0, stale: false, error: null }), false);
+  await refresh();
+  // That may have joined a run that had already read the old account's answer.
+  // The phone has cached the new library, so asking again costs no request.
+  if (library?.fetchedAt === 0 && !library.error) await refresh();
+}
+
+/** The phone archived it, and Readwise confirmed: drop it here as well. */
+async function archivedOnPhone(id: string): Promise<void> {
+  if (!library) return;
+  // Not persisted: the phone wrote the same change to the shared cache.
+  await libraryWrites.commit((s) => { archived.confirm(id); return withoutDoc(s!, id); }, false);
+  const before = rows;
+  pruneRows();
+  pruneDigest(id);
+  route = repointFocus(route, before, rows);
+  // Never redraw a sheet being read: a rebuild scrolls it back to the top.
+  if (['home', 'list', 'digest', 'section'].includes(route.name)) await render();
+}

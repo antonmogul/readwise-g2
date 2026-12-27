@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   loadLibraryState, loadArticleText, summariseArticle, articlePreview, PREVIEW_CHARS, recordProgress,
-  archiveArticle, archiveRemote, withoutDoc, restoreDoc, libraryStore, pruneArchived, wasFetched,
+  archiveRemote, withoutDoc, restoreDoc, libraryStore, pruneArchived, wasFetched,
   archiveMarkers, singleFlight,
   rowsFor, syncedAt, loadDigest,
   LIBRARY_LOCATIONS, NO_TOKEN, withReadingProgress, type AppDeps,
@@ -99,6 +99,26 @@ describe('loadLibraryState', () => {
     const s = await loadLibraryState(d);
     expect(s.docs).toEqual([]);
     expect(s.error).toBeTruthy();
+  });
+
+  // The phone and the glasses both load at launch, a moment apart. Two loads of
+  // a long queue are 12 of the minute's 20 requests.
+  it('two loads at once share one fetch, and each caches it', async () => {
+    const f = fakeFetch({});
+    const [one, two] = [memoryKV(), memoryKV()];
+    const [a, b] = await Promise.all([one, two].map((kv) =>
+      loadLibraryState(deps({ fetchImpl: f as unknown as typeof fetch, kv }))));
+    expect(f.mock.calls.length).toBe(2); // `new` and `later`, once
+    expect(b.docs).toEqual(a.docs);
+    expect(await one.get('rw.library')).toBe(await two.get('rw.library'));
+  });
+
+  // Remove token while a fetch is out: the answer must not go back on the phone.
+  it('does not store a library whose account has gone', async () => {
+    const kv = memoryKV();
+    const s = await loadLibraryState(deps({ fetchImpl: fakeFetch({}) as unknown as typeof fetch, kv, isCurrent: () => false }));
+    expect(s.docs.length).toBeGreaterThan(0);
+    expect(await loadLibrary(kv, T0)).toBeNull();
   });
 
   it('writes the fetched library to the cache', async () => {
@@ -275,51 +295,26 @@ describe('recordProgress', () => {
   });
 });
 
-describe('archiveArticle', () => {
-  const state = {
-    docs: [doc({ id: 'a' }), doc({ id: 'b' })],
-    fetchedAt: T0, stale: false, error: null,
-  };
-
-  it('removes the article and calls the API', async () => {
+describe('archiveRemote', () => {
+  it('sends the one write this app makes', async () => {
     const f = fakeFetch({});
-    const d = deps({ fetchImpl: f as unknown as typeof fetch });
-    const r = await archiveArticle(d, state, 'a');
-    expect(r.state.docs.map((x) => x.id)).toEqual(['b']);
-    expect(r.archived).toBe(true);
-    expect(r.error).toBeNull();
+    const r = await archiveRemote(deps({ fetchImpl: f as unknown as typeof fetch }), 'a');
+    expect(r).toEqual({ archived: true, error: null });
     const patch = f.mock.calls.find((c) => String(c[0]).includes('/update/'));
-    expect(JSON.parse((patch![1] as RequestInit).body as string))
-      .toEqual({ location: 'archive' });
+    expect(JSON.parse((patch![1] as RequestInit).body as string)).toEqual({ location: 'archive' });
   });
 
-  it('updates the cache so reopening does not resurrect the item', async () => {
-    const kv = memoryKV();
-    const d = deps({ fetchImpl: fakeFetch({}) as unknown as typeof fetch, kv });
-    await archiveArticle(d, state, 'a');
-    expect((await loadLibrary(kv, T0))?.docs.map((x) => x.id)).toEqual(['b']);
+  it('does not claim success when Readwise reports another location', async () => {
+    const f = fakeFetch({ update: () => doc({ id: 'a', location: 'later' }) });
+    const r = await archiveRemote(deps({ fetchImpl: f as unknown as typeof fetch }), 'a');
+    expect(r.archived).toBe(false);
+    expect(r.error).toContain('did not move');
   });
 
-  // A refresh can land while the PATCH is in flight. Filtering the library
-  // captured before it would write that older snapshot back over the fresh
-  // one — in memory and in the cache.
-  it('applies to the library as it stands when Readwise answers, not the one captured', async () => {
-    const kv = memoryKV();
-    let live = state;
-    const f = vi.fn(async (url: string) => {
-      if (String(url).includes('/update/')) {
-        // The refresh lands mid-flight: a new document arrived.
-        live = { ...state, docs: [...state.docs, doc({ id: 'new' })], fetchedAt: T0 + 1 };
-        return new Response(JSON.stringify({ id: 'a', location: 'archive' }), { status: 200 });
-      }
-      return new Response('{}', { status: 200 });
-    });
-    const d = deps({ fetchImpl: f as unknown as typeof fetch, kv });
-    const r = await archiveArticle(d, () => live, 'a');
-    expect(r.archived).toBe(true);
-    expect(r.state.docs.map((x) => x.id)).toEqual(['b', 'new']);
-    expect(r.state.fetchedAt).toBe(T0 + 1);
-    expect((await loadLibrary(kv, T0 + 1))?.docs.map((x) => x.id)).toEqual(['b', 'new']);
+  it('says why when the write fails', async () => {
+    const f = vi.fn(async () => { throw new Error('offline'); });
+    const r = await archiveRemote(deps({ fetchImpl: f as unknown as typeof fetch }), 'a');
+    expect(r).toEqual({ archived: false, error: 'No connection to Readwise.' });
   });
 });
 
@@ -574,41 +569,15 @@ describe('pruneArchived', () => {
   });
 });
 
-describe('archiveArticle — when Readwise says no', () => {
-  const state = {
-    docs: [doc({ id: 'a' }), doc({ id: 'b' })],
-    fetchedAt: T0, stale: false, error: null,
-  };
-
-  it('does not claim success when Readwise reports another location', async () => {
-    const f = fakeFetch({ update: () => doc({ id: 'a', location: 'later' }) });
-    const r = await archiveArticle(
-      deps({ fetchImpl: f as unknown as typeof fetch }), state, 'a',
-    );
-    expect(r.archived).toBe(false);
-    expect(r.state.docs.map((x) => x.id)).toEqual(['a', 'b']);
-    expect(r.error).toContain('did not move');
-  });
-
-  it('keeps the article and cache when the Readwise write fails', async () => {
-    const kv = memoryKV();
-    await saveLibrary(kv, state.docs, T0);
-    const f = vi.fn(async (url: string) => {
-      if (String(url).includes('/update/')) throw new Error('offline');
-      return new Response('{}', { status: 200 });
-    });
-    const d = deps({ fetchImpl: f as unknown as typeof fetch, kv });
-    const r = await archiveArticle(d, state, 'a');
-    expect(r.archived).toBe(false);
-    expect(r.state.docs.map((x) => x.id)).toEqual(['a', 'b']);
-    expect((await loadLibrary(kv, T0))?.docs.map((x) => x.id)).toEqual(['a', 'b']);
-    expect(r.error).toBeTruthy();
-  });
-});
-
 describe('syncedAt', () => {
   it('formats a clock time for the offline banner', () => {
-    expect(syncedAt(new Date('2026-08-06T18:05:00').getTime())).toBe('18:05');
+    const at = new Date('2026-08-06T18:05:00').getTime();
+    expect(syncedAt(at, at + 3_600_000)).toBe('18:05');
+  });
+
+  it('dates a cache from another day, so an old library is not passed off as today’s', () => {
+    const at = new Date('2026-08-06T18:05:00').getTime();
+    expect(syncedAt(at, at + 3 * 86_400_000)).toBe('6 Aug 18:05');
   });
 
   it('is null when nothing was ever synced', () => {

@@ -48,18 +48,34 @@ archive: the hold that archived was the request to move on.
 
 ## Two apps
 
-`npm run pack` builds the public **Readwise** app for anyone with a Readwise
-account: AI only through the reader's own Claude key, no voice Ask, no
-microphone. `npm run pack:private` builds a personal variant that also talks
-to a **Brain board**, a backend of your own on your tailnet, for voice Ask and
-library search. Its address lives in an untracked `.env.private`; see CLAUDE.md.
+| | Public | Personal |
+|---|---|---|
+| For | anyone with a Readwise account | whoever runs their own Brain board |
+| AI | the reader's own Claude key | that, or the board |
+| Voice Ask, microphone, Dashboard widget | no | yes |
+| Manifest | `app.json` | `app.private.json` (untracked) |
+| Package id | `com.antonmorrison.reader` | your own |
+| Build | `npm run pack` → `dist-public/` | `npm run pack:private` → `dist-private/` |
+| Package | `readwise-public-<version>-<commit>.ehpk` | `readwise-private-<version>-<commit>.ehpk` |
 
-### Private 0.7.0: Dashboard widget and Even AI
+**Which one am I holding?** Phone → Settings, last line: name, version, which
+app, commit (`Readwise 0.2.0 · public · 9f4408a`). The name everywhere in the
+app is the manifest's `name`, so give the two different ones.
+
+Even Hub commands default to `app.json`, the public app, whatever you meant. Use
+`npm run hub -- <public|private> <command>`, which passes the right package id.
+
+A **Brain board** is a backend of your own on your tailnet, for voice Ask and
+library search. Its address lives in an untracked `.env.private`; see CLAUDE.md.
+A build stops if a dev-only setting (a token, a stand-in address) is in the
+environment, and a pack stops if there are uncommitted changes.
+
+### Personal app: Dashboard widget and Even AI
 
 The personal build adds a Dashboard Card (next/continued read and queue counts)
 and Expanded view (three reading picks and a highlight). It requires Even
-Realities App **2.5.0+**; the public app remains **0.1.1**, without a widget,
-notifications, or additional network hosts. The SDK remains pinned to 0.0.16.
+Realities App **2.5.0+**; the public app has no widget, notifications, or
+additional network hosts. The SDK remains pinned to 0.0.16.
 
 Copy `.env.private.example` and `app.private.example.json` to their untracked
 counterparts. Set `VITE_BOARD_BASE` to your HTTPS board and `VITE_WIDGET_KEY` to
@@ -83,7 +99,7 @@ To preview on the phone:
    setup defaults, live content, Reload and **Add to Dashboard** on glasses.
 
 `widget/manifest.json` is a host-free template. `vite.config.ts` generates both
-`dist/widget/` files only in private mode and serves the generated JSON during
+`dist-private/widget/` files only in private mode and serves the generated JSON during
 private preview. The native app polls `/api/readwise/widget` every 300 seconds;
 the plug-in adds no polling or Readwise requests. Formatting and truncation
 belong to the board. A failed refresh retains the last successful content.
@@ -199,21 +215,6 @@ publication filters, dates saved and progress. Everything the glasses omit
 because 576×288 cannot hold it. Full-article reading belongs here by default —
 the glasses can do it, but the phone is better at it.
 
-## Even Hub 0.5.2
-
-Built on v0.5.1, retaining measured typography, in-place focus updates and
-refresh/archive ordering. Continue now includes reading done on this device,
-including after reopening with a cached library. Pending positions also flush
-when the phone hides the app; slow host writes cannot roll back newer sheet turns.
-
-With Readwise installed and Even Realities App 2.4.0+, try asking Even AI to open
-Readwise. Its microphone starts only when you choose Ask your library. Settings
-includes guidance on voice opening, local progress and the optional Brain service.
-
-`npm run beta:prepare` validates and packages locally with CLI 0.3.1. See
-[release notes and beta workflow](docs/even-hub-0.5.2.md) for compatibility,
-newsletter decisions, distribution commands and remaining hardware checks.
-
 ## Setup
 
 1. Get a token from [readwise.io/access_token](https://readwise.io/access_token).
@@ -227,8 +228,8 @@ npm install
 npm run dev          # vite on :5173
 npm run sim          # simulator, automation API on :9898
 npm run sim:glow     # ...with glow, which is how the glasses actually look
-npm test             # ~600 tests
-npm run pack         # the public app → readwise-public.ehpk
+npm test             # ~700 tests
+npm run pack         # the public app → readwise-public-<version>-<commit>.ehpk
 npm run standin      # local Readwise + Brain stand-in on :4999
 ```
 
@@ -247,7 +248,7 @@ npx vite --host 0.0.0.0
 ```
 
 These are read at **build** time, so a packaged app can only ever point at
-`readwise.io`. Verified: `grep dev-token dist/assets/*.js` returns nothing.
+`readwise.io`: `vite build` refuses to run with any of them set.
 
 ## Architecture
 
@@ -290,10 +291,9 @@ a hard error for exactly this reason.
 
 **Ghostreader has no endpoint.** The `summary` field is populated on every
 document, but it is the *publisher's* blurb — one sampled value was a verbatim
-Guardian standfirst. Ghostreader is UI-only. So the Brain writes the summaries,
-against Anton's own prompts, tuned for a 450-character screen. When the tailnet
-is down the app falls back to the article's own opening and **labels it
-"Extract"** rather than passing it off as a summary.
+Guardian standfirst. Ghostreader is UI-only. So Claude writes
+the summaries, only when asked, and until then the article page shows a preview
+**labelled as what it is**: `From the publisher`, or `Opening`.
 
 **20 req/min is the design constraint, not a footnote.** The library is fetched
 once and served from a 15-minute cache; summaries are cached forever (an article

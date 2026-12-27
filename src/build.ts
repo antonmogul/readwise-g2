@@ -17,9 +17,22 @@ export const PUBLIC_BUILD: boolean = BOARD_BASE === '';
 export const boardEnabled = (): boolean => !PUBLIC_BUILD;
 
 /**
- * The app's name where the app names itself. Both apps are "Readwise" — the
- * brand and the service it reads (Anton's call, 2026-11-21); the listing and the
- * showcase say it is an independent app. One constant, so a rename is one edit
- * here plus `name` in the manifest.
+ * What `vite.config.ts` stamps in from the manifest being packed: which app,
+ * which version, which commit. Absent under vitest.
  */
-export const APP_NAME = 'Readwise';
+type Stamp = { name: string; version: string; edition: string; commit: string };
+declare const __APP__: Stamp | undefined;
+const STAMP: Stamp = typeof __APP__ === 'undefined'
+  ? { name: 'Readwise', version: '0.0.0', edition: 'test', commit: 'local' }
+  : __APP__;
+
+/** "Readwise 0.1.1 · public · 9f4408a" — the answer to "which one is this?". */
+export const BUILD_LABEL = `${STAMP.name} ${STAMP.version} · ${STAMP.edition} · ${STAMP.commit}`;
+
+/**
+ * The app's name where the app names itself: the `name` of the manifest being
+ * packed. The portal's rules want the same name in the store, the package and on
+ * the glasses, and the two apps need different ones to be told apart — so a
+ * rename is one line in `app.json` or `app.private.json`, and nothing here.
+ */
+export const APP_NAME: string = STAMP.name;
