@@ -23,10 +23,10 @@ export const boardEnabled = (): boolean => !PUBLIC_BUILD;
 type Stamp = { name: string; version: string; edition: string; commit: string };
 declare const __APP__: Stamp | undefined;
 const STAMP: Stamp = typeof __APP__ === 'undefined'
-  ? { name: 'Readwise', version: '0.0.0', edition: 'test', commit: 'local' }
+  ? { name: 'Test app', version: '0.0.0', edition: 'test', commit: 'local' }
   : __APP__;
 
-/** "Readwise 0.1.1 · public · 9f4408a" — the answer to "which one is this?". */
+/** "Later Lens 0.2.0 · public · 9f4408a" — the answer to "which one is this?". */
 export const BUILD_LABEL = `${STAMP.name} ${STAMP.version} · ${STAMP.edition} · ${STAMP.commit}`;
 
 /**

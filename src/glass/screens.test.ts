@@ -7,6 +7,7 @@ import {
   sparkline, duration, homeRow, MARK, HOME_SLOTS,
 } from './screens';
 import { HOME_VIEWS } from './nav';
+import { APP_NAME } from '../build';
 import {
   MAX_TEXT_CONTAINERS, CANVAS, ROW, LINE, INK, TEXT, SHEET, SHEET_BYTES, utf8Bytes, FRAME, textWidth,
 } from './layout';
@@ -158,7 +159,7 @@ describe('home', () => {
 
   it('carries a one-shot notice in the header', () => {
     expect(home(homeData(), 0, '■ Library refreshed · 41 articles').containers[0].content)
-      .toBe('Readwise  ·  ■ Library refreshed · 41 articles');
+      .toBe(`${APP_NAME}  ·  ■ Library refreshed · 41 articles`);
   });
 
   it('draws every section as its own bordered tile, spaced apart and clear of the footer', () => {
@@ -207,7 +208,7 @@ describe('home', () => {
   // surfaces disagreeing about how current the data was.
   it('marks the header when the library is stale and preserves sync time', () => {
     const s = home(homeData({ stale: true, syncedAt: '18:20' }));
-    expect(s.containers[0].content).toBe('Readwise  ·  offline · library from 18:20');
+    expect(s.containers[0].content).toBe(`${APP_NAME}  ·  offline · library from 18:20`);
     assertValid(s);
   });
 
@@ -236,7 +237,7 @@ describe('home', () => {
   });
 
   it('says nothing extra when the data is current', () => {
-    expect(home(homeData()).containers[0].content).toBe('Readwise');
+    expect(home(homeData()).containers[0].content).toBe(APP_NAME);
   });
 
   it('reports every Feed state on its row without causing a load', () => {

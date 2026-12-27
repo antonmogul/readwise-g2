@@ -1,4 +1,4 @@
-# Readwise for Even Realities G2
+# Later Lens
 
 Your Readwise Reader library on Even Realities G2 smart glasses, and on the
 phone. Browse what arrived, decide from a preview, ask for an AI summary only
@@ -59,7 +59,7 @@ archive: the hold that archived was the request to move on.
 | Package | `readwise-public-<version>-<commit>.ehpk` | `readwise-private-<version>-<commit>.ehpk` |
 
 **Which one am I holding?** Phone → Settings, last line: name, version, which
-app, commit (`Readwise 0.2.0 · public · 9f4408a`). The name everywhere in the
+app, commit (`Later Lens 0.2.0 · public · 9f4408a`). The name everywhere in the
 app is the manifest's `name`, so give the two different ones.
 
 Even Hub commands default to `app.json`, the public app, whatever you meant. Use

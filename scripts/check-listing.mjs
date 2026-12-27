@@ -35,6 +35,8 @@ for (const [field, value] of Object.entries(listed)) {
   if (value !== want) { console.log(`FAIL listing ${field} is ${value}, app.json says ${want}`); ok = false; }
 }
 if (/even/i.test(manifest.name)) { console.log('FAIL name must not contain "Even"'); ok = false; }
+// Readwise's terms (section 13, 2026-11-24) need written permission for the name.
+if (/readwise/i.test(manifest.name)) { console.log('FAIL name must not contain "Readwise"'); ok = false; }
 
 if (process.argv.includes('--write')) {
   manifest.tagline = tagline;

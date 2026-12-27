@@ -1,4 +1,4 @@
-# Store listing — Readwise (public app)
+# Store listing — Later Lens (public app)
 
 Everything the Even Hub portal asks for, in the order it asks. Limits are from
 the Even Hub docs (docs/cli/apps, docs/ship/app-submission, checked 2026-11-21);
@@ -7,7 +7,7 @@ the Even Hub docs (docs/cli/apps, docs/ship/app-submission, checked 2026-11-21);
 | Field | Value |
 |---|---|
 | Package ID | `com.antonmorrison.reader` (permanent once released) |
-| Name (≤ 20) | Readwise |
+| Name (≤ 20) | Later Lens |
 | Version | 0.2.0 |
 | Languages | en |
 
@@ -96,12 +96,13 @@ Same text as the release notes.
 
 ## Before submitting
 
-- [ ] Readwise's written OK to use the name "Readwise". The rules forbid
-      impersonating existing apps and using brand logos without permission, and
-      Readwise's own terms (updated 24 November 2026) forbid using "Readwise"
-      without prior written permission. So the fallback cannot contain the word
-      either: pick a name of its own, and say "for your Readwise Reader library"
-      only in the description. A published name is fixed for that version.
+- [x] A name of its own: "Later Lens" (27 December 2026). The rules forbid
+      impersonating existing apps, and Readwise's own terms (updated 24 November
+      2026) forbid using "Readwise" without prior written permission, so the word
+      appears only where it names the service. "G2 Reader" is another developer's
+      G2 app. No app called Later Lens turned up on the web, the App Store, Google
+      Play or GitHub; it has not been checked as a trademark. A published name is
+      fixed for that version.
 - [x] Privacy policy and terms hosted (GitHub Pages, links in the README).
 - [ ] Beta on real glasses: locked phone for 5 minutes, root double-tap exit,
       first run with no token, and one real Claude summary.
