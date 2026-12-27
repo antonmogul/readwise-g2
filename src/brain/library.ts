@@ -17,7 +17,7 @@
  * canary, 2026-09-24). Two plain steps keep Claude tool-less.
  */
 
-import { boardBase, ASK_PATH, plain } from './summarise';
+import { boardBase, boardHeaders, ASK_PATH, plain } from './summarise';
 import { extractJson } from './digest';
 import type { Doc } from '../readwise/client';
 
@@ -59,11 +59,12 @@ async function post<T>(
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await f(`${opts.base ?? boardBase()}${path}`, {
-      method: 'POST', signal: ctrl.signal, headers: { 'content-type': contentType }, body,
+      method: 'POST', signal: ctrl.signal, headers: boardHeaders(contentType), body,
     });
     const json = (await res.json().catch(() => ({}))) as T & { error?: string };
     if (!res.ok) {
       if (res.status === 413) throw new Error('That ran too long — ask in under 30 seconds.');
+      if (res.status === 401 || res.status === 403) throw new Error('The Brain does not accept this app’s key.');
       throw new Error(json.error ?? `The Brain answered HTTP ${res.status}.`);
     }
     return json;

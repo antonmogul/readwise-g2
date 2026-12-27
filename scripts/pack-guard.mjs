@@ -16,9 +16,9 @@ const PRIVATE_ONLY = [
 const CLAUDE_KEY = /sk-ant-[A-Za-z0-9_-]{16,}/;
 
 /** Inspect every packaged file, including declarative widgets outside assets/. */
-export function assertPackSafe({ dist, manifest, isPrivate, privateHost }) {
+export function assertPackSafe({ dist, manifest, isPrivate, privateValues = [] }) {
   const forbidden = ['dev-token', '127.0.0.1:4999', 'localhost:4999'];
-  if (!isPrivate) forbidden.push(...PRIVATE_ONLY, ...(privateHost ? [privateHost] : []));
+  if (!isPrivate) forbidden.push(...PRIVATE_ONLY, ...privateValues);
 
   function visit(dir) {
     for (const file of readdirSync(dir, { withFileTypes: true })) {
@@ -29,7 +29,7 @@ export function assertPackSafe({ dist, manifest, isPrivate, privateHost }) {
       if (file.isDirectory()) { visit(path); continue; }
       const text = readFileSync(path, 'utf8');
       if (CLAUDE_KEY.test(text) || forbidden.some((s) => text.includes(s))) {
-        // Do not echo the matched private hostname or credential into logs.
+        // Do not echo the matched private host or credential into logs.
         throw new Error(`${relative(dist, path)} contains private or dev configuration — refusing to pack`);
       }
     }

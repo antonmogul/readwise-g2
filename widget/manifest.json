@@ -30,8 +30,8 @@
   "defaultData": {
     "config": { "key": "preview-only" },
     "response": {
-      "card": { "header": "READWISE", "label": "", "title": "Open Readwise to set up", "byline": "", "counts": "" },
-      "expanded": { "header": "READWISE", "counts": "", "row1": "Open Readwise to set up", "row2": "", "row3": "", "quote": "", "source": "" }
+      "card": { "header": "READWISE", "label": "", "title": "Open the app to set up", "byline": "", "counts": "" },
+      "expanded": { "header": "READWISE", "counts": "", "row1": "Open the app to set up", "row2": "", "row3": "", "quote": "", "source": "" }
     }
   },
   "bindings": {

@@ -8,7 +8,7 @@ export type WidgetStatus = 'waiting' | 'checking' | 'unconfigured' | 'ready' | '
 
 export function widgetVM(status: WidgetStatus) {
   const labels: Record<WidgetStatus, string> = {
-    waiting: 'Open Readwise in the Even app to connect.',
+    waiting: 'Open this app from Even Hub to connect.',
     checking: 'Checking connection…',
     unconfigured: 'Widget setup is not available in this build.',
     ready: 'Not connected',

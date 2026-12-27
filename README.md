@@ -79,8 +79,10 @@ additional network hosts. The SDK remains pinned to 0.0.16.
 
 Copy `.env.private.example` and `app.private.example.json` to their untracked
 counterparts. Set `VITE_BOARD_BASE` to your HTTPS board and `VITE_WIDGET_KEY` to
-its widget-only key. Never use the Even AI bearer token as a Vite variable:
-Vite values become part of the bundle. A build without `VITE_WIDGET_KEY` still
+its widget-only key. `VITE_BOARD_TOKEN` is the app's key for voice Ask and
+summaries; the board must limit it to `/api/transcribe`, `/api/library/search`
+and `/api/ask` in text mode. Never use the Even AI bearer token or the board's
+main token as a Vite variable: Vite values become part of the bundle. A build without `VITE_WIDGET_KEY` still
 packs; Settings cannot create a new widget connection until a key is configured.
 
 In phone Settings, **Dashboard widget → Connect widget** saves `widgetKey` in

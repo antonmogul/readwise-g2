@@ -8,7 +8,7 @@
  */
 
 import { askClaude, explainClaudeError, type ClaudeSettings, type Prompt } from './claude';
-import { boardBase, ASK_PATH } from './summarise';
+import { boardBase, boardHeaders, ASK_PATH } from './summarise';
 import { PUBLIC_BUILD } from '../build';
 
 export type AskOptions = {
@@ -50,7 +50,7 @@ export async function askModel(prompt: Prompt, o: AskOptions): Promise<string> {
     const res = await f(`${o.base ?? boardBase()}${ASK_PATH}`, {
       method: 'POST',
       signal: ctrl.signal,
-      headers: { 'content-type': 'application/json' },
+      headers: boardHeaders('application/json'),
       // The board takes one string. Instructions first, material after the
       // rule — the same shape the prompts had before they were split.
       body: JSON.stringify({ question: `${prompt.system}\n\n---\n${prompt.user}` }),

@@ -43,8 +43,8 @@ describe('private widget contract', () => {
     }
     expect(Object.keys(manifest.bindings).sort()).toEqual(used.sort());
     expect(Object.keys(manifest.data.responseMap).sort()).toEqual(used.sort());
-    expect(manifest.defaultData.response.card.title).toBe('Open Readwise to set up');
-    expect(manifest.defaultData.response.expanded.row1).toBe('Open Readwise to set up');
+    expect(manifest.defaultData.response.card.title).toBe('Open the app to set up');
+    expect(manifest.defaultData.response.expanded.row1).toBe('Open the app to set up');
   });
 
   it.each([['card', 352, 5], ['expanded', 576, 7]])('fits %s without overlap, with whole 28px lines', (view, width, count) => {

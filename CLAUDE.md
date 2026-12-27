@@ -212,6 +212,10 @@ display silently.
   refuses rather than sending anything. Voice Ask stays
   board-only (speech-to-text runs on the mini; Readwise's MCP search refuses
   browser preflights, 405).
+- **Every board call sends `boardHeaders()`** (`VITE_BOARD_TOKEN`). The webview is
+  another origin to the board, which answers 403 without it (since 2026-12-18).
+  The token is in the package, so it opens three routes and gets the tool-less
+  turn whatever `mode` says; the board's main token must never go here.
 - **Every Brain call goes through `ASK_PATH`** (`/api/ask?provider=claude&mode=text`).
   Without `provider` the board answers 400 and summaries silently fall back to
   extracts; without `mode=text` Claude gets the vault plus file/web tools while
