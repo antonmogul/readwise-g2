@@ -19,11 +19,13 @@ real hardware. Do not re-derive those findings.
 npm run dev          # vite on :5173 (host 0.0.0.0 so the glasses can reach it)
 npm run sim          # simulator against :5173, automation API on :9898
 npm run sim:glow     # ...with glow — how the glasses actually look
-npm test             # vitest run — ~600 tests
+npm test             # vitest run — ~700 tests
 npm run test:watch
 npm run build        # tsc && vite build
-npm run pack         # the PUBLIC app: build + app.json → readwise-public.ehpk
-npm run pack:private # a personal build with a Brain board: .env.private + app.private.json → readwise-even-hub.ehpk
+npm run pack         # the PUBLIC app: app.json → dist-public/ → readwise-public-<version>-<commit>.ehpk
+npm run pack:private # a personal build with a Brain board: .env.private + app.private.json → dist-private/ → readwise-private-<…>.ehpk
+npm run listing      # docs/store/listing.md against app.json and the portal's limits (also in CI)
+npm run hub -- <public|private> <command>  # the Even Hub CLI with the right --package-id; bare `evenhub` assumes the public app
 npm run qr           # QR to load the dev URL on-device
 npm run standin      # scripts/standin.mjs — local Readwise + Brain on :4999
 ```
@@ -62,10 +64,19 @@ URL lives in the untracked `.env.private`, its manifest in the untracked
   reads `VITE_BOARD_BASE` from `.env.private`; manifest `app.private.json`).
   Adds a Brain board over Tailscale: voice Ask, board summaries, microphone.
   Anton's is `com.antonmorrison.readwise`.
+- `scripts/apps.mjs` is the one place that says which manifest, folder and file
+  name belongs to which app. `APP_NAME` (glasses header, phone header, page title)
+  is the manifest's `name`: rename there, never in code. Settings ends with
+  `BUILD_LABEL` — name, version, app, commit — which is how to tell what is on a
+  phone. `pack` refuses a dirty tree; bump the version for every upload.
+- `vite build` refuses dev-only variables (`DEV_ONLY` in `scripts/apps.mjs`): a
+  real token in `.env.local` used to be compiled into the public package.
 - Tests run as a personal build (`vitest.config.ts` sets a placeholder
   `VITE_BOARD_BASE`); `build.public.test.ts` clears it to test the default.
-- Anything private-only must be gated on `boardEnabled()` so the bundler drops
-  it from the public build.
+- Anything private-only must be gated on the constant `PUBLIC_BUILD` so the
+  bundler drops it from the public build. `boardEnabled()` is a call: it hides the
+  door but leaves the code, which is how the public package came to carry the
+  board's endpoints and prompt until 2026-12-27. `pack-guard.mjs` looks for them.
 
 ## Architecture
 
@@ -283,6 +294,18 @@ assertions pass vacuously.
 - **The docs changelog lags npm.** Per-release SDK notes are in the npm README
   (`npm view @evenrealities/even_hub_sdk readme`). 0.0.16 fixed the SDK's
   shadowed `setTimeout`/`setInterval` firing callbacks twice.
+- **The route must match the screen.** `currentScreen()` draws Offline for any
+  empty library with an error; `routeForLibrary()` moves the route there too. When
+  only a missing token did, "Press retry" went to a reducer that thought it was on
+  Home, and a first launch without signal had no way on (2026-12-27).
+- **"No token" is not known until the host store has answered.** The webview copy
+  is empty after every relaunch, so the phone waits for `useStorage` (or
+  `HOST_WAIT_MS`, for a plain browser) before it shows first-run Settings.
+- **The two surfaces share a cache, not a memory.** Whichever archives, or changes
+  the account, tells the other (`PhoneEvents`, `PhoneHandle.archived`); both load
+  through one shared fetch (`fetchLibrary`). Neither polls.
+  Anything fetched is stored or shown only while `AppDeps.isCurrent()` holds: a
+  request can outlive the account it was made for.
 - **The drawn list is state, not a computed value.** `select()` for Surprise
   shuffles, so recomputing per render reorders rows under the focus cursor and
   opens the wrong article. `rows` is drawn once on entering a view from home and

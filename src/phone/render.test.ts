@@ -3,7 +3,7 @@
  *
  * First run on the phone. Settings is the one place setup happens: with no
  * token the phone opens straight into it, and before storage has answered it
- * draws nothing rather than flash setup at someone who has a token saved.
+ * says it is opening rather than flash setup at someone who has a token saved.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, type PhoneState, type PhoneActions } from './render';
@@ -21,7 +21,7 @@ const state = (over: Partial<PhoneState> = {}): PhoneState => ({
 
 const actions = (): PhoneActions => ({
   go: vi.fn(), setFilter: vi.fn(), refresh: vi.fn(), archive: vi.fn(),
-  summarise: vi.fn(), saveToken: vi.fn(), saveClaude: vi.fn(),
+  summarise: vi.fn(), saveToken: vi.fn(), removeToken: vi.fn(), saveClaude: vi.fn(),
   connectWidget: vi.fn(),
 });
 
@@ -40,9 +40,10 @@ describe('phone first run', () => {
     expect([...root.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Back');
   });
 
-  it('is blank until storage has answered, so a saved token never sees setup flash', () => {
+  it('says it is opening until storage has answered, so a saved token never sees setup flash', () => {
     const root = draw(state({ tokenChecked: false }));
-    expect(root.textContent).toBe('');
+    expect(root.textContent).toContain('Opening your library');
+    expect(root.querySelector('input')).toBeNull();
   });
 
   it('with a token, shows the library with Settings one tap away, and Back from Settings', () => {
@@ -73,7 +74,7 @@ describe('private phone integrations', () => {
     expect(a.connectWidget).toHaveBeenCalledOnce();
     expect((root.querySelector('#even-ai-url') as HTMLTextAreaElement).value).toBe('http://board.test/v1/chat/completions');
     expect(root.textContent).toContain('Model: readwise');
-    expect(root.textContent).toContain("Token: ask Anton's Brain (~/.config/brain/readwise-agent.env)");
+    expect(root.textContent).toContain("Token: ask Anton's Brain (~/.config/brain/readwise-widget.env)");
   });
 
   it.each(['waiting', 'checking', 'unconfigured', 'saving', 'connected'] as const)('disables Connect while %s', (widget) => {

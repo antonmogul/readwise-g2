@@ -56,3 +56,23 @@ export const RADIUS = 6;
  */
 export const FONT =
   "'FK Grotesk Neue', -apple-system, 'SF Pro Text', system-ui, sans-serif";
+
+/**
+ * The official type scale ("Common Rule - English"). It has two weights,
+ * Regular 400 and Light 300; the app had drifted to 500 and 600, which is what
+ * made it look like a different product inside the Even app (2026-12-27).
+ * Line heights are ours: the source says only "normal".
+ */
+export const TYPE = {
+  largeTitle: `font:400 20px/1.3 ${FONT};letter-spacing:-0.6px;`,
+  mediumTitle: `font:400 17px/1.3 ${FONT};letter-spacing:-0.17px;`,
+  /** Long-form reading. */
+  mediumBody: `font:300 17px/1.6 ${FONT};letter-spacing:-0.17px;`,
+  title: `font:400 15px/1.35 ${FONT};letter-spacing:-0.15px;`,
+  body: `font:300 15px/1.5 ${FONT};letter-spacing:-0.15px;`,
+  subtitle: `font:400 13px/1.4 ${FONT};letter-spacing:-0.13px;`,
+  detail: `font:400 11px/1.4 ${FONT};letter-spacing:-0.11px;`,
+} as const;
+
+/** The smallest thing a thumb can be asked to hit (Apple HIG). */
+export const TAP = 44;

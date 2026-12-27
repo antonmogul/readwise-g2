@@ -1,6 +1,6 @@
 # Privacy policy: Readwise for Even Realities G2
 
-Last updated: 21 November 2026
+Last updated: 27 December 2026
 
 Readwise for Even Realities G2 ("the app") is an independent app by Anton
 Morrison. It is not made by or affiliated with Readwise, Anthropic or Even
@@ -22,14 +22,19 @@ Stored in the Even Realities app's storage on your phone:
 
 - **Your Readwise access token**, which you enter in Settings.
 - **Your Claude API key and chosen model**, if you add them in Settings.
-- **A copy of your library**: titles, authors, publications, reading times and
-  the publisher's note for documents in your Reader Inbox and Later, refreshed at
-  most every 15 minutes or when you ask.
+- **A copy of your library**: titles, authors, publications, links, reading
+  times, dates saved, progress and the publisher's note for documents in your
+  Reader Inbox and Later, refreshed when you open the app after 15 minutes or
+  when you ask. Article text, notes, tags and highlights are not kept.
+- **How your Feed was last sorted**: the theme names, and which articles were in
+  them.
 - **Summaries** the app has written for you, so they are not paid for twice.
 - **Reading positions**: how far through each article you are.
 
-None of this leaves your phone except as described below. Removing the Claude
-key in Settings deletes it. Uninstalling the app removes the rest.
+None of this leaves your phone except as described below. In Settings, removing
+the Claude key deletes it, and removing the Readwise token deletes it with the
+copy of your library and the Feed sorting. Uninstalling the app removes the
+rest.
 
 ## What is sent, and to whom
 

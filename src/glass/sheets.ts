@@ -107,3 +107,37 @@ export function sheetAt(sheets: readonly Sheet[], offset: number): number {
   }
   return found;
 }
+
+/** What `leadIn` can add beyond the bytes it is given: the ellipsis and the joint. */
+export const LEAD_EXTRA_BYTES = 5;
+
+/**
+ * The end of the previous sheet, repeated at the top of this one.
+ *
+ * A turned sheet used to open on text the reader had never seen, with the line
+ * they had just finished gone — a lost place about every screen and a half,
+ * open since the 0.4.0 review. The firmware cannot scroll across two sheets, so
+ * the join is drawn instead: the last sentence, or the last few words of a long
+ * one after an ellipsis.
+ *
+ * Drawn, not sheeted: `start` and `end` stay a strict partition of the text.
+ * Saved positions are fractions of it, and an overlap in the offsets would move
+ * every one of them.
+ */
+export function leadIn(text: string, sheet: Pick<Sheet, 'start'>, maxBytes: number): string {
+  const before = text.slice(0, sheet.start);
+  const read = before.trimEnd();
+  if (!read) return '';
+  const joint = before.slice(read.length).includes('\n') ? '\n\n' : ' ';
+  const para = read.slice(read.lastIndexOf('\n') + 1);
+  const sentence = para.slice(lastSentenceEnd(para));
+  if (utf8Bytes(sentence) <= maxBytes) return `${sentence}${joint}`;
+  let tail = '';
+  for (const word of sentence.split(' ').reverse()) {
+    const longer = tail ? `${word} ${tail}` : word;
+    if (utf8Bytes(longer) > maxBytes) break;
+    tail = longer;
+  }
+  // Nothing to break on (a URL, unspaced script): no lead rather than half a word.
+  return tail ? `…${tail}${joint}` : '';
+}

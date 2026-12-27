@@ -1,9 +1,10 @@
 /** @vitest-environment happy-dom */
 import { afterEach, expect, it, vi } from 'vitest';
+import { localStorageOnly } from '../readwise/storage';
 
 // Exercise the actual controller/DOM seam without hardware or Readwise requests.
 vi.mock('../readwise/token', () => ({
-  readToken: () => '', saveToken: vi.fn(), hydrate: async () => '', tokenReady: () => true,
+  readToken: () => '', saveToken: vi.fn(), hydrate: async () => '',
 }));
 vi.mock('../brain/settings', () => ({
   readClaude: () => null, saveClaude: vi.fn(), hydrateClaude: async () => null,
@@ -16,6 +17,8 @@ it('wires the private Connect button through the injected host and renders confi
   const root = document.createElement('div');
   const phone = mountPhone(root);
   const host = { get: vi.fn(async () => ''), set: vi.fn(async () => true) };
+  // The bridge is up: storage first, then the widget, in `main.ts`'s order.
+  phone.useStorage(localStorageOnly());
   phone.useWidgetHost(host);
   await vi.waitFor(() => expect(root.textContent).toContain('Not connected'));
   (root.querySelector('[aria-label="Dashboard widget"] button') as HTMLButtonElement).click();
@@ -32,6 +35,8 @@ it('does not touch widget storage or show private cards in the public build, eve
   const root = document.createElement('div');
   const phone = mountPhone(root);
   const host = { get: vi.fn(async () => ''), set: vi.fn(async () => true) };
+  // The bridge is up: storage first, then the widget, in `main.ts`'s order.
+  phone.useStorage(localStorageOnly());
   phone.useWidgetHost(host);
   await vi.waitFor(() => expect(root.textContent).toContain('Readwise access token'));
   expect(root.textContent).not.toContain('Dashboard widget');

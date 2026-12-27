@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toSheets, sheetAt } from './sheets';
+import { toSheets, sheetAt, leadIn } from './sheets';
 import { utf8Bytes, SHEET_BYTES, MAX_CONTENT_BYTES } from './layout';
 
 const BUDGET = { first: 900, rest: 900 };
@@ -112,5 +112,29 @@ describe('sheetAt', () => {
   it('clamps offsets outside the text', () => {
     expect(sheetAt(sheets, -5)).toBe(0);
     expect(sheetAt(sheets, text.length + 100)).toBe(sheets.length - 1);
+  });
+});
+
+describe('leadIn', () => {
+  const at = (text: string, fresh: string) => ({ start: text.indexOf(fresh) });
+
+  it('repeats the last sentence, joined the way the text was', () => {
+    const run = 'First one. Second one. Third one.';
+    expect(leadIn(run, at(run, 'Third'), 80)).toBe('Second one. ');
+    const paras = 'First one. Second one.\n\nThird one.';
+    expect(leadIn(paras, at(paras, 'Third'), 80)).toBe('Second one.\n\n');
+  });
+
+  it('keeps only the end of a long sentence, on a word, and says it is cut', () => {
+    const text = `${'word '.repeat(60)}finish here. Next.`;
+    const lead = leadIn(text, at(text, 'Next'), 30);
+    expect(lead).toMatch(/^…(word )*finish here\. $/);
+    expect(utf8Bytes(lead)).toBeLessThanOrEqual(30 + 5);
+  });
+
+  it('is empty at the start, and where there is no word to break on', () => {
+    expect(leadIn('Only text.', { start: 0 }, 80)).toBe('');
+    const url = 'x'.repeat(200);
+    expect(leadIn(url, { start: 150 }, 80)).toBe('');
   });
 });

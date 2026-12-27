@@ -16,6 +16,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Store listing matches app.json
+        run: node scripts/check-listing.mjs
       - name: Pack private fixture with CLI widget validation (no secrets)
         run: |
           cp app.private.example.json app.private.json
@@ -26,8 +28,16 @@ jobs:
           VITE_WIDGET_KEY: PUBLIC_BUILD_MUST_DROP_THIS_KEY
         run: |
           npm run pack
-          test ! -e dist/widget
-          if grep -R -q PUBLIC_BUILD_MUST_DROP_THIS_KEY dist; then
+          test ! -e dist-public/widget
+          if grep -R -q PUBLIC_BUILD_MUST_DROP_THIS_KEY dist-public; then
             echo 'Private widget key leaked into public output'
+            exit 1
+          fi
+      - name: A credential in the environment must stop the build
+        env:
+          VITE_READWISE_TOKEN: CI_CANARY_NOT_A_TOKEN
+        run: |
+          if npm run build; then
+            echo 'A dev-only setting was accepted by a packaged build'
             exit 1
           fi

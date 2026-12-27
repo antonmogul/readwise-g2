@@ -198,6 +198,8 @@ export function destinationForGesture(g: Gesture): Destination | null {
 }
 
 export type NavContext = {
+  /** The open article's text did not arrive, and asking again could bring it. */
+  textFailed?: boolean;
   /** The documents currently in the focused view, in render order. */
   rows: Doc[];
   /** Sheets in the open article, once its text is loaded. */
@@ -456,6 +458,8 @@ export function step(route: Route, ctx: NavContext, g: Gesture): Step {
       if (g === 'archive' || g === 'hold') return archive(route, ctx);
       if (g === 'double') return none(behind(route));
       if (g !== 'press') return none(route);
+      // Nothing to step back from yet: the screen is an error, and says so.
+      if (ctx.textFailed) return { route, effect: { kind: 'openReader', id: route.id } };
       // Press steps back to the summary — the way out that is not "leave".
       // Back from the reader lands on the TOP of the summary: the sheet the
       // reader was on has nothing to do with where the summary was scrolled to.

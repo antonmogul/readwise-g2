@@ -21,9 +21,16 @@ describe('pack privacy guard', () => {
     put('widget/manifest.json', JSON.stringify({ data: { endpoint: url } }));
     expect(() => check()).toThrow(/no widget/);
   });
-  it.each(['.ts.net', ':4317', 'personal.example.test', 'widgetKey', '/v1/chat/completions', 'readwise-agent.env', 'dev-token'])('rejects %s even outside assets/', (value) => {
+  it.each(['.ts.net', ':4317', 'personal.example.test', 'widgetKey', '/v1/chat/completions', 'readwise-agent.env', 'readwise-widget.env', '/api/transcribe', '/api/library/search', '/api/ask', 'dev-token'])('rejects %s even outside assets/', (value) => {
     put('nested/config.json', JSON.stringify({ value }));
     expect(() => check()).toThrow(/private or dev/);
+  });
+  it('rejects a real Claude key in either app, and allows the placeholder', () => {
+    put('assets/app.js', 'placeholder="sk-ant-…"');
+    expect(() => check()).not.toThrow();
+    put('assets/app.js', `key="sk-ant-api03-${'x'.repeat(24)}"`);
+    expect(() => check()).toThrow(/private or dev/);
+    expect(() => check(true)).toThrow(/private or dev/);
   });
   it('allows a private widget but still refuses dev credentials there', () => {
     put('widget/manifest.json', '{"url":"https://board.example.ts.net:4317"}');

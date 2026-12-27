@@ -81,7 +81,12 @@ export function hostKV(host: HostStore): KV {
       try { return (await host.get(k)) || null; } catch { return null; }
     },
     set: async (k, v) => {
-      try { await host.set(k, v); } catch { /* durable write is best-effort */ }
+      try {
+        // `setLocalStorage` answers false when the host refuses the value. The
+        // app carries on — the mirror has it — but it will be gone at the next
+        // launch, and until this line nothing anywhere said so.
+        if (await host.set(k, v) === false) console.error(`[readwise] the host refused to store ${k}`);
+      } catch { /* durable write is best-effort */ }
     },
   };
 }
@@ -239,6 +244,17 @@ const K_DIGEST = 'rw.digest';
  * this morning appears on the glasses this afternoon.
  */
 export const LIBRARY_TTL_MS = 15 * 60_000;
+
+/**
+ * Forget what belongs to an account: the library and the Feed picks. Written as
+ * '' because the host store has no delete, and reads treat '' as not set.
+ * Summaries and positions stay: they are keyed by document id, so another
+ * account cannot meet them.
+ */
+export async function clearAccount(kv: KV): Promise<void> {
+  await kv.set(K_LIBRARY, '').catch(() => {});
+  await kv.set(K_DIGEST, '').catch(() => {});
+}
 
 export type CachedLibrary = {
   docs: Doc[];

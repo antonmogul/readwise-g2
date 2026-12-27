@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   listQuery, listPage, listAll, fullText, archive, readingMinutes,
-  ReadwiseError, explain, type ClientOptions, type Doc,
+  ReadwiseError, explain, slim, type ClientOptions, type Doc,
 } from './client';
 
 const json = (body: unknown, status = 200) =>
@@ -176,5 +176,25 @@ describe('readingMinutes', () => {
     expect(readingMinutes({ reading_time: '' })).toBeNull();
     expect(readingMinutes({ reading_time: 'unknown' })).toBeNull();
     expect(readingMinutes({ reading_time: '0 mins' })).toBeNull();
+  });
+});
+
+describe('slim', () => {
+  // The whole API object used to be cached on the phone, notes and tags included.
+  it('keeps the fields the app uses and drops the rest', async () => {
+    const f = vi.fn(async () => json({
+      results: [{ ...doc({ id: '1' }), notes: 'private note', tags: { a: {} }, image_url: 'x', html_content: '<p>x</p>' }],
+      nextPageCursor: null,
+    }));
+    const [d] = await listAll(opts(f as unknown as typeof fetch), { location: 'later' });
+    expect(Object.keys(d).sort()).toEqual([
+      'author', 'category', 'id', 'location', 'reading_progress', 'reading_time',
+      'saved_at', 'site_name', 'source', 'source_url', 'summary', 'title', 'url',
+    ]);
+  });
+
+  // Every screen measures the title; a null one threw and drew nothing.
+  it('gives a document without a title one', () => {
+    expect(slim({ ...doc({ id: '1' }), title: null } as unknown as Doc).title).toBe('Untitled');
   });
 });

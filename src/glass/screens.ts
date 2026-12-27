@@ -18,7 +18,7 @@ import {
   fitPx, fitBytes, wrapLines, innerWidth, textWidth, utf8Bytes, bar, hint, HINT,
   type Screen, type TextSpec,
 } from './layout';
-import { toSheets, sheetAt, type Sheet } from './sheets';
+import { toSheets, sheetAt, leadIn, LEAD_EXTRA_BYTES, type Sheet } from './sheets';
 import { readingMinutes, type Doc } from '../readwise/client';
 import { VIEW_LABELS, EMPTY_MESSAGE, MAX_ROWS, type ViewKey } from '../readwise/views';
 import { sectionLabel, EMPTY_DIGEST_MESSAGE } from '../readwise/digest';
@@ -60,6 +60,8 @@ export type HomeOverview = {
   inProgress: number;
   syncedAt: string | null;
   stale: boolean;
+  /** Why the library is stale, in a few words; "offline" when nothing better is known. */
+  staleReason?: string | null;
   feed: 'not-opened' | 'loading' | 'error' | { groups: number; articles: number };
   /** How many articles each library door would open onto. */
   counts: Record<ViewKey, number>;
@@ -174,8 +176,8 @@ export function home(o: HomeOverview, focus = 0, notice: string | null = null): 
     header(notice
       ? `${APP_NAME}  ·  ${notice}`
       : o.stale
-        ? `${APP_NAME}  ·  offline${o.syncedAt ? ` since ${o.syncedAt}` : ''}`
-        : APP_NAME),
+        ? `${APP_NAME}  ·  ${o.staleReason ?? 'offline'}${o.syncedAt ? ` · library from ${o.syncedAt}` : ''}`
+        : APP_NAME, Boolean(notice) || o.stale),
     ...tiles,
     footer(hint(HINT.swipe, HINT.open, HINT.menu, HINT.exit)),
     captureLayer(),
@@ -215,7 +217,7 @@ export function list(
     return screen('list-empty', [
       header(label),
       body(EMPTY_MESSAGE[view]),
-      footer(notice ?? hint(onward, HINT.menu, HINT.back)),
+      footer(hint(onward, HINT.menu, HINT.back), notice),
       captureLayer(),
     ], navigationMenu(view));
   }
@@ -229,8 +231,8 @@ export function list(
   return screen('list', [
     header(`${label}  ${counter}`),
     ...shown.map((d, i) =>
-      card(`row${i}`, articleCardTitle(d.title), i, start + i === focus)),
-    footer(notice ?? LIST_FOOTER),
+      card(`row${i}`, articleCard(d), i, start + i === focus)),
+    footer(LIST_FOOTER, notice),
     captureLayer(),
   ], navigationMenu(view));
 }
@@ -262,7 +264,7 @@ export function digest(
     return screen('digest-loading', [
       header('Feed digest'),
       body('Reading the feed…'),
-      footer(notice ?? hint(HINT.menu, HINT.back)),
+      footer(hint(HINT.menu, HINT.back), notice),
       captureLayer(),
     ], navigationMenu('digest'));
   }
@@ -271,7 +273,7 @@ export function digest(
     return screen('digest-empty', [
       header('Feed digest'),
       body(error ?? EMPTY_DIGEST_MESSAGE),
-      footer(notice ?? (error ? hint('Press retry', HINT.menu, HINT.back) : hint(HINT.menu, HINT.back))),
+      footer(error ? hint('Press retry', HINT.menu, HINT.back) : hint(HINT.menu, HINT.back), notice),
       captureLayer(),
     ], navigationMenu('digest'));
   }
@@ -285,7 +287,7 @@ export function digest(
     ...shown.map((s, i) =>
       tile(`sec${i}`, fitPx(sectionLabel(s), TILE_PX),
         ROW.first + i * (tileHeight(1) + TILE.gap), 1, start + i === focus)),
-    footer(notice ?? LIST_FOOTER),
+    footer(LIST_FOOTER, notice),
     captureLayer(),
   ], navigationMenu('digest'));
 }
@@ -303,8 +305,8 @@ export function section(
   return screen('section', [
     header(`${fitPx(s.name, 400)}  ${counter}`),
     ...shown.map((d, i) =>
-      card(`row${i}`, articleCardTitle(d.title), i, start + i === focus)),
-    footer(notice ?? LIST_FOOTER),
+      card(`row${i}`, articleCard(d), i, start + i === focus)),
+    footer(LIST_FOOTER, notice),
     captureLayer(),
   ], navigationMenu('digest'));
 }
@@ -318,6 +320,23 @@ export function articleCardTitle(title: string): string {
   const lines = wrapLines(title, CARD_PX);
   if (lines.length <= 2) return lines.join('\n');
   return `${lines[0]}\n${fitPx(lines.slice(1).join(' '), CARD_PX)}`;
+}
+
+/**
+ * A card's two lines. A title that fits on one leaves the other free, and it
+ * used to be drawn empty — three blank lines on a nine-line screen, while
+ * "is this 5 minutes or 40?" cost a press and a request to find out
+ * (simulator, 2026-12-27). Length first: it is the question a list is read
+ * with, and a leading number cannot be mistaken for the title running on. A
+ * two-line title still gets both lines.
+ */
+export function articleCard(d: Doc): string {
+  const title = articleCardTitle(d.title);
+  if (title.includes('\n')) return title;
+  const minutes = readingMinutes(d);
+  const facts = [minutes ? `${minutes} min` : null, d.site_name ?? d.author]
+    .filter(Boolean).join(' · ');
+  return facts ? `${title}\n${fitPx(facts, CARD_PX)}` : title;
 }
 
 /** Deterministic compact date: locale formatting differs between webviews. */
@@ -626,6 +645,9 @@ export function summary(
 /** A title heads the reader's first sheet, capped — in pixels AND bytes — so it cannot eat that sheet. */
 const heading = (title: string) => fitBytes(fitPx(title, SHEET_PX * 3), HEADING_BYTES);
 
+/** Two lines of the previous sheet, at most, repeated where the next one opens. */
+const LEAD_BYTES = 110;
+
 /** One-entry memo: the reader re-derives its sheets on every render and gesture. */
 let lastReader: { title: string; text: string; sheets: Sheet[] } | null = null;
 
@@ -638,7 +660,10 @@ export function readerSheets(d: Pick<Doc, 'title'>, text: string): Sheet[] {
   if (lastReader && lastReader.title === d.title && lastReader.text === text) {
     return lastReader.sheets;
   }
-  const sheets = toSheets(text, sheetBudget(utf8Bytes(`${heading(d.title)}\n\n`), contextBytes(d.title)));
+  const sheets = toSheets(text, sheetBudget(
+    utf8Bytes(`${heading(d.title)}\n\n`),
+    contextBytes(d.title) + LEAD_BYTES + LEAD_EXTRA_BYTES,
+  ));
   lastReader = { title: d.title, text, sheets };
   return sheets;
 }
@@ -660,8 +685,8 @@ export const sheetForProgress = (sheets: readonly Sheet[], progress: number, tex
  * — so the firmware scrolls it a line per swipe, and only a swipe past either
  * end reaches the reducer to turn the sheet.
  *
- * The first sheet opens with the title; every later one with the title and how
- * far in it starts. Each closes by saying how far through the article its last
+ * The first sheet opens with the title; every later one with the title, how far
+ * in it starts, and the last sentence of the sheet before (`leadIn`). Each closes by saying how far through the article its last
  * line is, as a bar and a number: the firmware's scrollbar only knows about the
  * sheet on screen.
  */
@@ -684,7 +709,7 @@ export function reader(
   const head = i === 0 ? heading(d.title) : contextLine(d.title, sheets[i].start / length);
   return screen(
     'reader',
-    [sheet(`${head}\n\n${sheets[i].text}\n\n${close}`)],
+    [sheet(`${head}\n\n${leadIn(text, sheets[i], LEAD_BYTES)}${sheets[i].text}\n\n${close}`)],
     articleMenu(current, { itemName: 'Show summary', itemID: MENU.summary }, hasNext),
   );
 }
@@ -715,7 +740,7 @@ export function readerStatus(
  * `since` names when the cached library was last synced. Showing stale data
  * without saying it is stale is the failure this screen exists to prevent.
  */
-export function offline(message: string, since: string | null): Screen {
+export function offline(message: string, since: string | null, notice: string | null = null): Screen {
   beginScreen();
   return screen('offline', [
     header('Offline'),
@@ -726,7 +751,9 @@ export function offline(message: string, since: string | null): Screen {
         // leaving it ambiguous whether stale data is being displayed.
         : `${message}\n\nNothing cached yet, so there is nothing to show.`,
     ),
-    footer(hint('Press retry', HINT.exit)),
+    // The press used to change nothing on the glasses, so a retry that failed
+    // the same way looked like a press that was never heard (audit, 2026-12-27).
+    footer(hint('Press retry', HINT.exit), notice),
     captureLayer(),
   ]);
 }
@@ -736,7 +763,7 @@ export function offline(message: string, since: string | null): Screen {
  * got a 401, and greeted a new user with "Offline · Readwise token rejected"
  * — the wrong screen for "you have not set it up yet".
  */
-export function welcome(): Screen {
+export function welcome(notice: string | null = null): Screen {
   beginScreen();
   return screen('welcome', [
     header(APP_NAME),
@@ -749,7 +776,7 @@ export function welcome(): Screen {
       '',
       'Then press here.',
     ].join('\n')),
-    footer(hint('Press when saved', HINT.exit)),
+    footer(hint('Press when saved', HINT.exit), notice),
     captureLayer(),
   ]);
 }

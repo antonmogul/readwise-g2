@@ -9,7 +9,7 @@
 
 import { askClaude, explainClaudeError, type ClaudeSettings, type Prompt } from './claude';
 import { boardBase, ASK_PATH } from './summarise';
-import { boardEnabled } from '../build';
+import { PUBLIC_BUILD } from '../build';
 
 export type AskOptions = {
   /** The reader's Claude settings; null or absent means use the board. */
@@ -42,7 +42,7 @@ export async function askModel(prompt: Prompt, o: AskOptions): Promise<string> {
   // No key and no board (the public build): there is nobody to ask. Without
   // this the board URL is '' and the request went to the app's own host —
   // Feed headlines sent somewhere the privacy policy says nothing goes.
-  if (!boardEnabled()) throw new AskError('Add a Claude key in Settings for AI features');
+  if (PUBLIC_BUILD) throw new AskError('Add a Claude key in Settings for AI features');
   const f = o.fetchImpl ?? fetch;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), o.timeoutMs);

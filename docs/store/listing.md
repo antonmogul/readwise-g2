@@ -8,7 +8,7 @@ the Even Hub docs (docs/cli/apps, docs/ship/app-submission, checked 2026-11-21);
 |---|---|
 | Package ID | `com.antonmorrison.reader` (permanent once released) |
 | Name (≤ 20) | Readwise |
-| Version | 0.1.0 |
+| Version | 0.2.0 |
 | Languages | en |
 
 ## 1. Contact information
@@ -84,7 +84,7 @@ camera or photos.
 - The portal's format (URL or pasted text) is not documented. Both read as plain
   text if pasted; for a URL they need a public home (see the open-source note).
 
-## Release notes, version 0.1.0 (1–3 lines)
+## Release notes, version 0.2.0 (1–3 lines)
 
 <!-- release:start -->
 Read your Readwise Reader library on G2: browse, preview, read full articles with your place saved, and hold to archive. Optional AI summaries with your own Claude key.
@@ -97,8 +97,11 @@ Same text as the release notes.
 ## Before submitting
 
 - [ ] Readwise's written OK to use the name "Readwise". The rules forbid
-      impersonating existing apps and using brand logos without permission.
-      Fallback name: "Reader for Readwise".
-- [ ] Privacy policy and terms hosted, if the portal wants URLs.
+      impersonating existing apps and using brand logos without permission, and
+      Readwise's own terms (updated 24 November 2026) forbid using "Readwise"
+      without prior written permission. So the fallback cannot contain the word
+      either: pick a name of its own, and say "for your Readwise Reader library"
+      only in the description. A published name is fixed for that version.
+- [x] Privacy policy and terms hosted (GitHub Pages, links in the README).
 - [ ] Beta on real glasses: locked phone for 5 minutes, root double-tap exit,
       first run with no token, and one real Claude summary.

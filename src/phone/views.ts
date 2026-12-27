@@ -127,7 +127,7 @@ export function libraryVM(
   all: Doc[],
   viewDocs: Doc[],
   filter: Filter,
-  opts: { stale: boolean; syncedAt: string | null },
+  opts: { stale: boolean; syncedAt: string | null; error?: string | null },
 ): LibraryVM {
   const base = (filter.view === 'all' ? all : viewDocs).filter(isArticle);
   const docs = filterDocs(base, filter);
@@ -139,9 +139,11 @@ export function libraryVM(
     sites: sites(all),
     empty: docs.length === 0 ? emptyMessage(base.length, filter) : null,
     staleNote: opts.stale
+      // The cause, not "Offline" for every cause: a rejected token looked like
+      // a bad connection, and the one thing that fixes it was never said.
       ? opts.syncedAt
-        ? `Offline — showing your library as of ${opts.syncedAt}`
-        : 'Offline — no library cached yet'
+        ? `${opts.error ?? 'You are offline.'} Showing your library from ${opts.syncedAt}.`
+        : opts.error ?? 'You are offline, and no library is saved on this phone yet.'
       : null,
   };
 }

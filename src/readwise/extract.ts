@@ -31,13 +31,20 @@ const ENTITIES: Record<string, string> = {
   rdquo: '”',
 };
 
+/**
+ * A numeric entity's character. `String.fromCodePoint` THROWS above 0x10FFFF, so
+ * one malformed entity in a page made the whole article unreadable.
+ */
+const codePoint = (n: number): string =>
+  Number.isInteger(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
+
 /** Named and numeric entities. Unknown names are left alone, not blanked. */
 export function decodeEntities(s: string): string {
   return s
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)))
+      codePoint(Number.parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_, dec) =>
-      String.fromCodePoint(Number.parseInt(dec, 10)))
+      codePoint(Number.parseInt(dec, 10)))
     .replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, (whole, name) =>
       ENTITIES[name.toLowerCase()] ?? whole);
 }
