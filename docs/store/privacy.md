@@ -1,9 +1,9 @@
-# Privacy policy: Readwise for Even Realities G2
+# Privacy policy: Later Lens
 
 Last updated: 27 December 2026
 
-Readwise for Even Realities G2 ("the app") is an independent app by Anton
-Morrison. It is not made by or affiliated with Readwise, Anthropic or Even
+Later Lens ("the app") is an independent app for Even Realities G2 glasses, by
+Anton Morrison. It is not made by or affiliated with Readwise, Anthropic or Even
 Realities. This policy explains what the app stores, where it sends it, and why.
 
 ## The short version

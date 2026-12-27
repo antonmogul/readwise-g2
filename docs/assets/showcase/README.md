@@ -1,7 +1,7 @@
 # Showcase assets
 
 Glasses frames, phone screens, `walkthrough.gif` and `overview.png` for the
-public app ("Readwise", com.antonmorrison.reader), captured 2026-11-21 from the
+public app ("Later Lens", com.antonmorrison.reader), captured 2026-12-27 from the
 public build (no `VITE_BOARD_BASE`) in the simulator (0.9.5, glow) and a 390px
 browser. The library is the stand-in's invented demo content
 (`scripts/demo-content.mjs`) — no real publication's words. Summaries come from

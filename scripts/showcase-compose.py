@@ -81,8 +81,8 @@ W = tw * 2 + ph.width + 60
 H = th * 3 + 170
 sheet = Image.new('RGB', (W, H), (12, 14, 13))
 d = ImageDraw.Draw(sheet)
-d.text((48, 40), 'Readwise Reader on Even Realities G2', font=font(56), fill=(240, 244, 241))
-d.text((48, 108), 'Browse, preview, summarise on request, read, archive — on your glasses', font=font(30), fill=(150, 160, 153))
+d.text((48, 40), 'Later Lens', font=font(56), fill=(240, 244, 241))
+d.text((48, 108), 'Your Readwise Reader library on Even Realities G2: browse, preview, summarise on request, read, archive', font=font(30), fill=(150, 160, 153))
 for i, t in enumerate(tiles):
     sheet.paste(t, ((i % 2) * tw, 170 + (i // 2) * th))
 sheet.paste(ph, (tw * 2 + 30, 170))

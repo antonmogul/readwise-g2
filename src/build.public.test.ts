@@ -5,6 +5,7 @@
  * board, so it must never show a door that leads there.
  */
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import { APP_NAME } from './build';
 
 let nav: typeof import('./glass/nav');
 let S: typeof import('./glass/screens');
@@ -47,10 +48,11 @@ describe('public build', () => {
     expect(S.navigationMenu('recent').map((m) => m.itemName)).not.toContain('Ask your library');
   });
 
-  it('is called Readwise, like the service it reads', () => {
+  // The portal wants the glasses, the store and the package to agree on the name.
+  it('calls itself what its manifest says, not what the service is called', () => {
     const header = (s: ReturnType<typeof S.loading>) => s.containers.find((c) => c.containerName === 'header')!.content;
-    expect(header(S.loading())).toBe('Readwise');
-    expect(header(S.home(overview, 0))).toBe('Readwise');
+    expect(header(S.loading())).toBe(APP_NAME);
+    expect(header(S.home(overview, 0))).toBe(APP_NAME);
   });
 
   // The privacy policy says the app talks only to Readwise and Anthropic. With

@@ -55,7 +55,9 @@ This repository is public. Nothing personal is committed: a personal board's
 URL lives in the untracked `.env.private`, its manifest in the untracked
 `app.private.json` (start from the `*.example` files).
 
-- **Public "Readwise"** — `app.json`, `com.antonmorrison.reader`, `npm run pack`.
+- **Public "Later Lens"** — `app.json`, `com.antonmorrison.reader`, `npm run pack`.
+  Called "Readwise" until 2026-12-27. Its name must not contain that word: Readwise's
+  terms need written permission for it, and `npm run listing` fails if it comes back.
   The default build: no `VITE_BOARD_BASE`, so `src/build.ts` has no board — no
   Ask row or menu item, no microphone; AI only with the reader's own Claude key.
   `scripts/pack.mjs` refuses a public bundle containing `.ts.net`, `:4317`, the
@@ -247,7 +249,7 @@ write still hits the `localStorage` mirror **synchronously**, so a pending value
 is never the only copy — `savePosition`'s read-modify-write depends on that
 ordering, and breaking it would silently keep only the last article's position.
 `main.ts` awaits `storage.flush()` on the exit effect, and flushes again on
-`SYSTEM_EXIT`/`ABNORMAL_EXIT` — "Close Readwise" in the system menu never
+`SYSTEM_EXIT`/`ABNORMAL_EXIT` — "Close <app>" in the system menu never
 reaches the exit effect.
 
 Both shells take storage as a value: `main.ts` swaps in `withHost(...)` once the

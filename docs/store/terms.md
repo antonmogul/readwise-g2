@@ -1,8 +1,8 @@
-# Terms of use: Readwise for Even Realities G2
+# Terms of use: Later Lens
 
-Last updated: 21 November 2026
+Last updated: 27 December 2026
 
-By using Readwise for Even Realities G2 ("the app") you agree to these terms.
+By using Later Lens for Even Realities G2 ("the app") you agree to these terms.
 
 1. **Independent app.** The app is made by Anton Morrison. It is not made by,
    endorsed by or affiliated with Readwise, Anthropic or Even Realities.
