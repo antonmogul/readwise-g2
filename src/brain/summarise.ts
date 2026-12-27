@@ -11,7 +11,7 @@
  */
 
 import { excerpt } from '../readwise/extract';
-import { BOARD_BASE } from '../build';
+import { BOARD_BASE, BOARD_TOKEN } from '../build';
 import { askModel, AskError } from './ask';
 import type { ClaudeSettings, Prompt } from './claude';
 
@@ -21,6 +21,16 @@ import type { ClaudeSettings, Prompt } from './claude';
  * public, and a personal board's address is nobody else's business.
  */
 export const boardBase = (): string => BOARD_BASE;
+
+/**
+ * Headers for a call to the board. Since 2026-12-18 it answers 403 to a page
+ * from anywhere else, which is what this webview is, unless the call carries a
+ * token: voice Ask and summaries were dead until 2026-12-27.
+ */
+export const boardHeaders = (contentType: string): Record<string, string> => ({
+  'content-type': contentType,
+  ...(BOARD_TOKEN ? { authorization: `Bearer ${BOARD_TOKEN}` } : {}),
+});
 
 export { boardEnabled } from '../build';
 

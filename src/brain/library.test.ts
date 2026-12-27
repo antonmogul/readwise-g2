@@ -3,6 +3,7 @@ import {
   transcribe, searchLibrary, askLibrary, answerPrompt, parseAnswer, queueFrom, docFromHit,
   MAX_PICKS, type LibrarySearch,
 } from './library';
+import { askModel } from './ask';
 import type { Doc } from '../readwise/client';
 
 const json = (body: unknown, status = 200) =>
@@ -31,6 +32,26 @@ describe('transcribe', () => {
     expect(url).toBe('http://b/api/transcribe');
     expect((init.headers as Record<string, string>)['content-type']).toBe('application/octet-stream');
     expect((init.body as ArrayBuffer).byteLength).toBe(100);
+  });
+
+  // The board refuses this webview without it: 403 on every call from 2026-12-18.
+  it('sends the app’s key on every call to the board', async () => {
+    const f = json({ ok: true, text: 'q', documents: [], highlights: [], reply: '{"answer":"A","picks":[]}' });
+    const opts = { base: 'http://b', fetchImpl: f as unknown as typeof fetch };
+    await transcribe(new Uint8Array(2), opts);
+    const search = await searchLibrary('q', opts);
+    await askLibrary('q', search, [], opts);
+    await askModel({ system: 's', user: 'u' }, { ...opts, timeoutMs: 1000 });
+    expect(f).toHaveBeenCalledTimes(4);
+    for (const call of f.mock.calls as unknown as [string, RequestInit][]) {
+      expect((call[1].headers as Record<string, string>).authorization, call[0]).toBe('Bearer board-app-key');
+    }
+  });
+
+  it('says a refused key in words, not the board’s own', async () => {
+    const f = json({ error: 'The board does not accept requests from another site.' }, 403);
+    await expect(transcribe(new Uint8Array(2), { fetchImpl: f as unknown as typeof fetch }))
+      .rejects.toThrow(/does not accept this app’s key/);
   });
 
   it('says a too-long recording in words', async () => {

@@ -36,14 +36,15 @@ if (manifest.min_sdk_version !== sdk.version || pkg.dependencies['@evenrealities
   throw new Error('Pin the installed SDK version in both package.json and the manifest before packing');
 }
 
-/** The personal board's host, from the untracked .env.private, so the check names no host itself. */
-function privateBoardHost() {
-  if (!existsSync(at('.env.private'))) return null;
-  const url = parseEnv(readFileSync(at('.env.private'), 'utf8')).VITE_BOARD_BASE;
-  try { return url ? new URL(url).hostname : null; } catch { return null; }
-}
+/** The board's host and this app's keys to it, from the untracked .env.private, so the check names none itself. */
+const personal = existsSync(at('.env.private')) ? parseEnv(readFileSync(at('.env.private'), 'utf8')) : {};
+const { VITE_BOARD_BASE = '', ...keys } = personal;
+const privateValues = [URL.canParse(VITE_BOARD_BASE) ? new URL(VITE_BOARD_BASE).hostname : '', ...Object.values(keys)].filter(Boolean);
 
-assertPackSafe({ dist: fileURLToPath(at(app.dist)), manifest, isPrivate, privateHost: privateBoardHost() });
+assertPackSafe({ dist: fileURLToPath(at(app.dist)), manifest, isPrivate, privateValues });
+if (isPrivate && !personal.VITE_BOARD_TOKEN) {
+  console.warn('No VITE_BOARD_TOKEN in .env.private: if the board wants a token, voice Ask and its summaries will be refused.');
+}
 
 // The CLI otherwise derives compatibility from npm latest, which may be a
 // different SDK from the one this bundle actually uses.

@@ -13,6 +13,14 @@ export const BOARD_BASE: string =
 
 export const PUBLIC_BUILD: boolean = BOARD_BASE === '';
 
+/**
+ * This app's own key for the board (`VITE_BOARD_TOKEN` in `.env.private`). It is
+ * in the package, so it must be one that opens the three routes this app calls
+ * and nothing else — never the board's main token.
+ */
+export const BOARD_TOKEN: string = PUBLIC_BUILD
+  ? '' : ((import.meta.env?.VITE_BOARD_TOKEN as string | undefined) ?? '').trim();
+
 /** Whether this build talks to a Brain board at all. */
 export const boardEnabled = (): boolean => !PUBLIC_BUILD;
 

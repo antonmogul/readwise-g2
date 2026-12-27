@@ -29,7 +29,8 @@ const overview = {
 };
 
 describe('public build', () => {
-  it('has no board: nothing to reach, and no tailnet address to ship', () => {
+  it('has no board: nothing to reach, and no tailnet address or board key to ship', async () => {
+    expect((await import('./build')).BOARD_TOKEN).toBe('');
     expect(summarise.boardEnabled()).toBe(false);
     expect(summarise.boardBase()).toBe('');
   });
